@@ -1,0 +1,15 @@
+title_name = "Dead Space 2"
+title_id = "454108DF"
+hash = "D3BEE0E8EF6F6C52" # default.xex with Title Update 1 (version 0.0.2.3)
+
+[[patch]]
+    name = "60 FPS"
+    desc = "The engine waits for two screen refreshes per frame (30 FPS); this makes it wait for one. Needs a fast PC; turn it off if the game runs too fast."
+    author = "Xenia360"
+    is_enabled = false
+
+    # 0x822B0FAC: li r3, 2 -> li r3, 1 (refreshes per frame passed to the
+    # engine's frame limiter setup at 0x82910568; its only call, at startup).
+    [[patch.be32]]
+        address = 0x822b0fac
+        value = 0x38600001
