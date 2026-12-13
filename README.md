@@ -17,4 +17,4 @@ patches are made against the version Xenia actually runs.
 
 | Game | Title ID | Version | Patches |
 |------|----------|---------|---------|
-| Dead Space 2 | 454108DF | Title Update 1 | 60 FPS |
+| Dead Space 2 | 454108DF | Title Update 1 | 60 FPS, Infinite Ammo |

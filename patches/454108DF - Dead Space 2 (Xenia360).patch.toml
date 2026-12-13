@@ -13,3 +13,16 @@ hash = "D3BEE0E8EF6F6C52" # default.xex with Title Update 1 (version 0.0.2.3)
     [[patch.be32]]
         address = 0x822b0fac
         value = 0x38600001
+
+[[patch]]
+    name = "Infinite Ammo"
+    desc = "Ammo never runs out, using the game's own unlimited-ammo mode (the developers' cheat). Applies to every weapon."
+    author = "Xenia360"
+    is_enabled = false
+
+    # 0x826D2624 (ammo use/add function at 0x826D25B0): cmplwi cr6,r11,0 ->
+    # b 0x826D263C, the built-in unlimited-ammo return (li r3,1) taken when
+    # the player's flag (field 0x3DC, bit 0x400000) is set.
+    [[patch.be32]]
+        address = 0x826d2624
+        value = 0x48000018
