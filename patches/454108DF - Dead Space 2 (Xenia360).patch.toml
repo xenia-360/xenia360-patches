@@ -196,3 +196,46 @@ hash = "D3BEE0E8EF6F6C52" # default.xex with Title Update 1 (version 0.0.2.3)
     [[patch.be32]]
         address = 0x825cf324
         value = 0x60000000
+
+[[patch]]
+    name = "One-Hit Kills"
+    desc = "Necromorphs die from any hit that does damage. Hits that do no damage (kinesis, stasis) are unchanged."
+    author = "Xenia360"
+    is_enabled = false
+
+    # DismemberableHealthComponent damage (0x827A15C0) copies the hit to sp+0x90;
+    # its damage (+0x50, sp+0xE0) feeds the limb and torso damage. Hook at
+    # 0x827A15E8 (li r22,0) -> code at 0x82B088F0: if damage > 0, set it to 1e9.
+    [[patch.be32]]
+        address = 0x827a15e8
+        value = 0x48367308
+    [[patch.be32]]
+        address = 0x82b088f0
+        value = 0x3d608200
+    [[patch.be32]]
+        address = 0x82b088f4
+        value = 0xc1ab0b8c
+    [[patch.be32]]
+        address = 0x82b088f8
+        value = 0xc00100e0
+    [[patch.be32]]
+        address = 0x82b088fc
+        value = 0xff006800
+    [[patch.be32]]
+        address = 0x82b08900
+        value = 0x40990010
+    [[patch.be32]]
+        address = 0x82b08904
+        value = 0x3d604e6e
+    [[patch.be32]]
+        address = 0x82b08908
+        value = 0x616b6b28
+    [[patch.be32]]
+        address = 0x82b0890c
+        value = 0x916100e0
+    [[patch.be32]]
+        address = 0x82b08910
+        value = 0x3ac00000
+    [[patch.be32]]
+        address = 0x82b08914
+        value = 0x4bc98cd8

@@ -17,7 +17,7 @@ patches are made against the version Xenia actually runs.
 
 | Game | Title ID | Version | Patches |
 |------|----------|---------|---------|
-| Dead Space 2 | 454108DF | Title Update 1 | 60 FPS, Infinite Ammo, Disable Motion Blur, Skip Intro Logos, Invincibility, Infinite Stasis, Infinite Air |
+| Dead Space 2 | 454108DF | Title Update 1 | 60 FPS, Infinite Ammo, Disable Motion Blur, Skip Intro Logos, Invincibility, Infinite Stasis, Infinite Air, One-Hit Kills |
 
 For 120 FPS in Dead Space 2, turn on the 60 FPS patch and set **Frame limit =
 120** in Xenia360 (game page > Game settings).
