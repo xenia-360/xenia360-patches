@@ -287,11 +287,17 @@ address below is in the updated code.
 | Infinite Stasis | `SpendStasis` at `0x82770768` → `blr`. Stasis energy is at HealthComponent `+0xF0` (max `+0xF4`). |
 | Infinite Air | The PlayerAir update at `0x825CF2B8` lowers air (`+0x74`) only at `0x825CF324`, which becomes `nop`. |
 
-**Built, waiting for the player's test:**
+**Built, waiting for the player's test** (in the player's local file):
 
 | Patch | What was changed |
 |---|---|
-| One-Hit Kills | Necromorph damage `0x827A15C0` copies the hit to `sp+0x90`, with damage at `sp+0xE0`. The hook at `0x827A15E8` goes to a cave at `0x82B088F0` that sets a damage above 0 to 1e9. |
+| One-Hit Kills | *(tested and published)* necromorph damage `0x827A15C0`, hook `0x827A15E8`, cave `0x82B088F0` sets damage above 0 to 1e9. |
+| Disable Depth of Field | DOF settings `0x82498BF0` fill `dof_params` for the DOF pass (`0x82499150`, technique 9). Near/far blur strengths come from flags `0x82C896F4` bits 2/1; the branches `0x82498C9C` and `0x82498CC0` always take the "strength = 0" side. |
+| Disable Bloom | Bloom pass `0x824951E0` → `li r3,0; blr`. The game itself returns 0 when bloom would have no effect (`0x82494EE0`), and both callers then skip bloom and its glow pass. |
+| Unlock FPS | `0x822B0FAC` → `li r3,0` (no vblank wait). Same address as 60 FPS. Needs VSync off in Xenia. |
+| Infinite Credits | `SpendCredits` `0x826E7DA8` (inventory credits at `+0x28`, inventory = player data `+0xBD0`). `bgt` at `0x826E7DC4` → `b 0x826E7DD8`, past both stores. Found with a credits scan + watchpoint (the watch caught the `iMsgSPCreditsSpent` message, sent from inside SpendCredits). |
+| Infinite Nodes | Player `SetNodes` `0x825E3700` (vtable `0x820667F8`, slot `0x24C`; nodes at player `+0x42C`, getter slot `0x248`). Hook to a cave at `0x82B08920` that only stores when the new count is not lower. The other writes to `+0x42C` are constructors. |
+| Unlimited Items | Use-consumable `0x826F36A8` applies the effects, then calls `SetStackCount` `0x826C2278(item, count − r10)` (count at item `+0x258`); `li r10,1` at `0x826F389C` → `li r10,0`. |
 
 **HealthComponent layout:**
 - flags byte `+0xC4` (bit 1 = can't die, bit 2 = dead);
@@ -313,18 +319,15 @@ the game's emulated display refreshes. So the 60 FPS patch plus Xenia360's
 per-game **Frame limit = 120** gives 120 FPS. This needs Xenia360 0.1.3 or
 later.
 
-**Cave space used**: `0x82B08860`–`0x82B08917`. Run `x360patch caves` for the
+**Cave space used**: `0x82B08860`–`0x82B08933`. Run `x360patch caves` for the
 current next free address.
 
 ### Still to do for Dead Space 2
 
 | Wanted | Leads |
 |---|---|
-| Infinite credits | UI fields `CMD_SetCreditsCounterVFX` / `CMD_SetCreditCounterVFXReferenceGUID`; store state machine `playerStoreStateTable` with `tryPurchase`; `ShipStore` / `GlobalItemStoreList` types. Fastest route: scan the credits value in the store (`xmem scan`), then find the code that subtracts from that field. |
-| Free upgrades (nodes) | Bench state machine `PlayerUpgradeMainSM` (`tryPurchase` / `executePurchase`, `haveNoNodesToRespec`); `PlayerUpgradeNodes` type; `UpgradeManager` with Lua methods `Upgrade`, `UpgradeValue`, `DebugFillUpgradeNode` (a developer helper worth reading). Scan the node count at a bench. |
-| Unlimited items | Med pack effect: `0x826E9CC0` (heals by item value `+0x334`). Use-item state machines: `playerUseItemStateTable`, `PlayerFullBodyUseItemSM`. Inventory type: `PlayerMX9Inventory`. Find where the stack count drops (scan the med pack count, use one). |
-| Vignette, bloom, depth of field | Shader parameter names (`vignetteTexture`, `bloom_*`, `dof_params`) are only looked up by name (`0x8248B2E0`, `0x824A39C8`); the values come from data files. A code patch would have to find where these constants are written to the GPU each frame and override them. Possible but not found yet. |
-| FOV | Set by level data (`CMD_SetDefaultFOV`, `m_fovSD` / `m_fovHD`, default −1 = use data). Look for where the projection matrix is built from the final FOV. |
+| Vignette | `vignetteTexture` is a generic material parameter (looked up by name in `0x8248B2E0`). Find the material/pass that samples it and skip it or bind a white texture. Not found yet. |
+| FOV | Default 60° (`DEG_TO_RAD(60.f)`, `CMD_SetDefaultFOV`). A fuzzy float scan (aim = zoom in, release = back) narrowed it to what looks like a double-buffered projection constant around `0xBF5C24A0` (values ~1.19 = cot(fov/2)). Next: a 5-second watchpoint on it (written every frame) to find the code that builds the projection, then scale the FOV there. |
 
 ---
 

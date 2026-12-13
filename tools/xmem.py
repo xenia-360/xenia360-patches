@@ -196,7 +196,10 @@ def _stop(*_):
 
 def watch(pid, guests, seconds, out):
     seconds = min(seconds, MAX_WATCH)
-    addrs = [host_of(g) for g in guests][:4]
+    # Xenia's JIT reaches every guest address through membase + G, including
+    # the 0xA0000000+ physical heaps, so watch that view (not the 0x200000000
+    # physical alias the scanner reads).
+    addrs = [HOST + g for g in guests][:4]
     dr7 = 0
     for i in range(len(addrs)):
         dr7 |= (1 << (2 * i)) | (0b01 << (16 + 4 * i)) | (0b11 << (18 + 4 * i))   # write, 4 bytes
@@ -305,7 +308,7 @@ def main():
     s = sp.add_parser('scan')
     s.add_argument('mode', choices=['new', 'next', 'show'])
     s.add_argument('value', nargs='?')
-    p = sp.add_parser('peek'); p.add_argument('guest'); p.add_argument('length', nargs='?', type=int, default=64)
+    p = sp.add_parser('peek'); p.add_argument('guest'); p.add_argument('length', nargs='?', type=lambda s: int(s, 0), default=64)
     w = sp.add_parser('watch'); w.add_argument('guests'); w.add_argument('--seconds', type=float, default=10.0)
     w.add_argument('--out', default=os.path.join(STATE_DIR, 'watch.json'))
     sp.add_parser('clear')
