@@ -54,3 +54,145 @@ hash = "D3BEE0E8EF6F6C52" # default.xex with Title Update 1 (version 0.0.2.3)
     [[patch.be32]]
         address = 0x8265b4b0
         value = 0x480001a4
+
+[[patch]]
+    name = "Invincibility"
+    desc = "Isaac never loses health. Health packs still heal, and enemies take damage normally. Scripted instant deaths can still happen."
+    author = "Xenia360"
+    is_enabled = false
+
+    # Hook HealthComponent::SetHealth (0x8279DB80) -> code at 0x82B08860, in the
+    # unused space between .text and .data (still inside the code pages). The
+    # code gets the local player's HealthComponent the way GetPlayerHealth does
+    # (GetPlayerEntity 0x8245E688, GetComponent 0x82547E38, type byte 0x82D9A806)
+    # and, for that component only, keeps the current health (+0xE8) when the
+    # new value is lower. Then it continues into SetHealth+4.
+    [[patch.be32]]
+        address = 0x8279db80
+        value = 0x4836ace0
+    [[patch.be32]]
+        address = 0x82b08860
+        value = 0x7d8802a6
+    [[patch.be32]]
+        address = 0x82b08864
+        value = 0x9181fff8
+    [[patch.be32]]
+        address = 0x82b08868
+        value = 0x9421ffa0
+    [[patch.be32]]
+        address = 0x82b0886c
+        value = 0x90610020
+    [[patch.be32]]
+        address = 0x82b08870
+        value = 0xd0210024
+    [[patch.be32]]
+        address = 0x82b08874
+        value = 0x90810028
+    [[patch.be32]]
+        address = 0x82b08878
+        value = 0x90a1002c
+    [[patch.be32]]
+        address = 0x82b0887c
+        value = 0x90c10030
+    [[patch.be32]]
+        address = 0x82b08880
+        value = 0x90e10034
+    [[patch.be32]]
+        address = 0x82b08884
+        value = 0x38600000
+    [[patch.be32]]
+        address = 0x82b08888
+        value = 0x4b955e01
+    [[patch.be32]]
+        address = 0x82b0888c
+        value = 0x2b030000
+    [[patch.be32]]
+        address = 0x82b08890
+        value = 0x419a0030
+    [[patch.be32]]
+        address = 0x82b08894
+        value = 0x3d6082da
+    [[patch.be32]]
+        address = 0x82b08898
+        value = 0x888ba806
+    [[patch.be32]]
+        address = 0x82b0889c
+        value = 0x4ba3f59d
+    [[patch.be32]]
+        address = 0x82b088a0
+        value = 0x81610020
+    [[patch.be32]]
+        address = 0x82b088a4
+        value = 0x7f035840
+    [[patch.be32]]
+        address = 0x82b088a8
+        value = 0x409a0018
+    [[patch.be32]]
+        address = 0x82b088ac
+        value = 0xc00b00e8
+    [[patch.be32]]
+        address = 0x82b088b0
+        value = 0xc0210024
+    [[patch.be32]]
+        address = 0x82b088b4
+        value = 0xff010000
+    [[patch.be32]]
+        address = 0x82b088b8
+        value = 0x40980008
+    [[patch.be32]]
+        address = 0x82b088bc
+        value = 0xd0010024
+    [[patch.be32]]
+        address = 0x82b088c0
+        value = 0x80610020
+    [[patch.be32]]
+        address = 0x82b088c4
+        value = 0xc0210024
+    [[patch.be32]]
+        address = 0x82b088c8
+        value = 0x80810028
+    [[patch.be32]]
+        address = 0x82b088cc
+        value = 0x80a1002c
+    [[patch.be32]]
+        address = 0x82b088d0
+        value = 0x80c10030
+    [[patch.be32]]
+        address = 0x82b088d4
+        value = 0x80e10034
+    [[patch.be32]]
+        address = 0x82b088d8
+        value = 0x38210060
+    [[patch.be32]]
+        address = 0x82b088dc
+        value = 0x8181fff8
+    [[patch.be32]]
+        address = 0x82b088e0
+        value = 0x7d8803a6
+    [[patch.be32]]
+        address = 0x82b088e4
+        value = 0x4bc952a0
+
+[[patch]]
+    name = "Infinite Stasis"
+    desc = "Stasis never runs out."
+    author = "Xenia360"
+    is_enabled = false
+
+    # 0x82770768: HealthComponent::SpendStasis (energy at +0xF0, max +0xF4;
+    # called with the cost from tuning +0x45C when stasis fires) -> blr.
+    [[patch.be32]]
+        address = 0x82770768
+        value = 0x4e800020
+
+[[patch]]
+    name = "Infinite Air"
+    desc = "Isaac's air supply never drains in vacuum."
+    author = "Xenia360"
+    is_enabled = false
+
+    # 0x825CF324 (PlayerAir update 0x825CF2B8): stfs f10,0x74(r31) -> nop.
+    # Air (+0x74) only drops here (air -= rate +0x58 each interval in vacuum).
+    [[patch.be32]]
+        address = 0x825cf324
+        value = 0x60000000
