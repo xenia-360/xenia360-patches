@@ -26,3 +26,31 @@ hash = "D3BEE0E8EF6F6C52" # default.xex with Title Update 1 (version 0.0.2.3)
     [[patch.be32]]
         address = 0x826d2624
         value = 0x48000018
+
+[[patch]]
+    name = "Disable Motion Blur"
+    desc = "Turns off the motion blur the game adds during fast animations (attacks, stomps, executions, cutscene moments)."
+    author = "Xenia360"
+    is_enabled = false
+
+    # 0x824ED874 (motion blur update at 0x824ED820): ble cr6 -> b 0x824ED8E8,
+    # the "blur amount is zero" path. It is the only way blur gets switched on
+    # (0x824EC960 is called from nowhere else); the amount itself comes from
+    # the "motion_blur_on" animation event (handler 0x824ED960).
+    [[patch.be32]]
+        address = 0x824ed874
+        value = 0x48000074
+
+[[patch]]
+    name = "Skip Intro Logos"
+    desc = "Goes straight to the title screen at startup, skipping the rating notice and the EA / Visceral logo movie."
+    author = "Xenia360"
+    is_enabled = false
+
+    # 0x8265B4B0 (front-end boot screen setup at 0x8265B270): beq cr6 ->
+    # b 0x8265B654, the path the game takes when the intro was already shown
+    # (returning to the menu later); it calls 0x82657640, the same step that
+    # runs once the logo movie (Trio_FrontEnd.vp6) ends.
+    [[patch.be32]]
+        address = 0x8265b4b0
+        value = 0x480001a4
