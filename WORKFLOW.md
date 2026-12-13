@@ -327,7 +327,7 @@ current next free address.
 | Wanted | Leads |
 |---|---|
 | Vignette | `vignetteTexture` is a generic material parameter (looked up by name in `0x8248B2E0`). Find the material/pass that samples it and skip it or bind a white texture. Not found yet. |
-| FOV | Default 60° (`DEG_TO_RAD(60.f)`, `CMD_SetDefaultFOV`). A fuzzy float scan (aim = zoom in, release = back) narrowed it to what looks like a double-buffered projection constant around `0xBF5C24A0` (values ~1.19 = cot(fov/2)). Next: a 5-second watchpoint on it (written every frame) to find the code that builds the projection, then scale the FOV there. |
+| FOV | Default 60° (`DEG_TO_RAD(60.f)`, `CMD_SetDefaultFOV`). Projection-settings blocks in .data at `0x82D43FA0`, `0x82D44380`, `0x82D44570`: `[flags=1, near 0.1, far 1024, fov 1.0472, aspect 1.7778]` (FOV at `+0xC`, aspect `+0x10`). They stay at 60° while aiming, so they're defaults/templates. The live gameplay FOV is elsewhere. A fuzzy scan of aim/release + watchpoint only reached per-frame render-view objects built by `0x8249EF60` (constructor `0x82487078`). Next: watch writes to `0x82D43FAC` during a level load to find the code that copies these settings into the camera, or find the camera component's update that interpolates FOV toward its target (the `CMD_SetFOV` message handlers). |
 
 ---
 
