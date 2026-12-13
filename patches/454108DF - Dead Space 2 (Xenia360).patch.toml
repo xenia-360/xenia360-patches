@@ -4,7 +4,7 @@ hash = "D3BEE0E8EF6F6C52" # default.xex with Title Update 1 (version 0.0.2.3)
 
 [[patch]]
     name = "60 FPS"
-    desc = "The engine waits for two screen refreshes per frame (30 FPS); this makes it wait for one (60 FPS). For 120 FPS, also set Frame limit to 120 in Xenia360 (game page > Game settings). Needs a fast PC."
+    desc = "The engine waits for two screen refreshes per frame (30 FPS); this makes it wait for one (60 FPS). For 120 FPS: in Xenia360 (game page > Game settings) turn VSync off and set Frame limit to 120. Needs a fast PC."
     author = "Xenia360"
     is_enabled = false
 
@@ -239,3 +239,102 @@ hash = "D3BEE0E8EF6F6C52" # default.xex with Title Update 1 (version 0.0.2.3)
     [[patch.be32]]
         address = 0x82b08914
         value = 0x4bc98cd8
+
+[[patch]]
+    name = "Unlock FPS"
+    desc = "Removes the frame-rate limit: the game no longer waits for the screen refresh. Turn VSync off in Xenia360 (game page > Game settings) and set Frame limit to cap it (for example 120). Use instead of the 60 FPS patch, not with it."
+    author = "Xenia360"
+    is_enabled = false
+
+    # 0x822B0FAC: li r3,2 -> li r3,0. The setter 0x82910568 stores the vblank interval; 0 skips the wait (cmpwi r3,0; beq).
+    # Same address as 60 FPS: enable only one of the two.
+    [[patch.be32]]
+        address = 0x822b0fac
+        value = 0x38600000
+
+
+[[patch]]
+    name = "Disable Depth of Field"
+    desc = "Removes the depth-of-field blur, so near and far objects stay sharp."
+    author = "Xenia360"
+    is_enabled = false
+
+    # DOF settings 0x82498BF0 fill dof_params for the DOF pass (0x82499150, technique 9).
+    # dof_params[0] (near blur) and [1] (far blur) are set only when flags 0x82C896F4 bits 2 / 1 are on;
+    # both branches now always take the 'strength = 0' side.
+    [[patch.be32]]
+        address = 0x82498c9c
+        value = 0x48000010
+    [[patch.be32]]
+        address = 0x82498cc0
+        value = 0x4800000c
+
+
+[[patch]]
+    name = "Disable Bloom"
+    desc = "Removes the bloom glow around bright lights."
+    author = "Xenia360"
+    is_enabled = false
+
+    # Bloom pass 0x824951E0 returns 0 at once. The game returns 0 itself when bloom would have no effect
+    # (0x82494EE0); both callers (0x824956F0, 0x824959DC) then skip bloom and its glow pass (0x82494C68).
+    [[patch.be32]]
+        address = 0x824951e0
+        value = 0x38600000
+    [[patch.be32]]
+        address = 0x824951e4
+        value = 0x4e800020
+
+[[patch]]
+    name = "Infinite Credits"
+    desc = "Buying things doesn't use up credits."
+    author = "Xenia360"
+    is_enabled = false
+
+    # SpendCredits 0x826E7DA8 (inventory credits at +0x28; called by the store 0x82729588 and the bench respec 0x825E2458):
+    # bgt -> b past both stores, so credits are never lowered. The 'credits spent' message still goes out.
+    [[patch.be32]]
+        address = 0x826e7dc4
+        value = 0x48000014
+
+
+[[patch]]
+    name = "Infinite Nodes"
+    desc = "Upgrading at a bench doesn't use up power nodes. Picking up nodes still adds them."
+    author = "Xenia360"
+    is_enabled = false
+
+    # Player SetNodes 0x825E3700 (vtable 0x820667F8 slot 0x24C; nodes at player +0x42C) -> code at 0x82B08920
+    # that only stores the new count when it is not lower. Other writes to +0x42C are constructors.
+    [[patch.be32]]
+        address = 0x825e3700
+        value = 0x48525220
+    [[patch.be32]]
+        address = 0x82b08920
+        value = 0x8163042c
+    [[patch.be32]]
+        address = 0x82b08924
+        value = 0x7f045840
+    [[patch.be32]]
+        address = 0x82b08928
+        value = 0x4d980020
+    [[patch.be32]]
+        address = 0x82b0892c
+        value = 0x9083042c
+    [[patch.be32]]
+        address = 0x82b08930
+        value = 0x4e800020
+
+
+[[patch]]
+    name = "Unlimited Items"
+    desc = "Med packs, stasis packs and other consumables aren't used up when you use them."
+    author = "Xenia360"
+    is_enabled = false
+
+    # Use-consumable 0x826F36A8 applies the item's effects, then SetStackCount 0x826C2278(item, count - r10)
+    # with the count at item +0x258. r10 = 1 -> 0, so the stack keeps its count.
+    [[patch.be32]]
+        address = 0x826f389c
+        value = 0x39400000
+
