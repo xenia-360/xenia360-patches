@@ -17,4 +17,19 @@ patches are made against the version Xenia actually runs.
 
 | Game | Title ID | Version | Patches |
 |------|----------|---------|---------|
-| Dead Space 2 | 454108DF | Title Update 1 | 60 FPS, Infinite Ammo |
+| Dead Space 2 | 454108DF | Title Update 1 | 60 FPS, Infinite Ammo, Disable Motion Blur, Skip Intro Logos, Invincibility, Infinite Stasis, Infinite Air |
+
+For 120 FPS in Dead Space 2, turn on the 60 FPS patch and set **Frame limit =
+120** in Xenia360 (game page > Game settings).
+
+## Making patches
+
+`WORKFLOW.md` explains how these patches are made, step by step: getting a
+game's code, finding what to change, writing and checking the patch, testing
+it with a player and publishing it. The tools are in `tools/`:
+
+- `x360patch.py`: inspect a game's code image, build a Ghidra/REA-ready ELF,
+  assemble PowerPC, and generate and check patch TOML.
+- `xmem.py`: read-only memory search in a running Xenia, and a short
+  hardware watchpoint (Linux).
+- `tutool/`: applies a title update (`.xexp`) to a game's code image.

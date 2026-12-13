@@ -1,0 +1,9 @@
+[package]
+name = "tutool"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+lzxd = { path = "lzxd" }
+aes = "0.8"
+sha1 = "0.10"

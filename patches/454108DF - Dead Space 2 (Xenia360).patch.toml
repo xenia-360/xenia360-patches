@@ -4,7 +4,7 @@ hash = "D3BEE0E8EF6F6C52" # default.xex with Title Update 1 (version 0.0.2.3)
 
 [[patch]]
     name = "60 FPS"
-    desc = "The engine waits for two screen refreshes per frame (30 FPS); this makes it wait for one. Needs a fast PC; turn it off if the game runs too fast."
+    desc = "The engine waits for two screen refreshes per frame (30 FPS); this makes it wait for one (60 FPS). For 120 FPS, also set Frame limit to 120 in Xenia360 (game page > Game settings). Needs a fast PC."
     author = "Xenia360"
     is_enabled = false
 
