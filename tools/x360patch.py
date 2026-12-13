@@ -200,6 +200,19 @@ def save_restore_helpers(img):
     t0, t1 = img.text
     words = struct.unpack_from('>%dI' % ((t1 - t0) // 4), img.data, t0 - img.base)
     found = []
+    # VMX save/restore helpers: runs of `li r11|r12, imm` + VMX128 load/store
+    # (opcode 4) pairs ending in blr.
+    i = 0
+    while i < len(words) - 2:
+        if (words[i] >> 16) in (0x3960, 0x3980) and words[i + 1] >> 26 == 4:
+            j = i
+            while j + 1 < len(words) and (words[j] >> 16) in (0x3960, 0x3980) and words[j + 1] >> 26 == 4:
+                j += 2
+            if j - i >= 8 and words[j] == 0x4E800020:
+                found.append((t0 + 4 * i, t0 + 4 * (j + 1), 0x34560000))   # tag: VMX helper
+                i = j + 1
+                continue
+        i += 1
     for first, n in pats:
         for i, v in enumerate(words):
             if v == first and i + n <= len(words) and words[i + n - 1] == 0x4E800020:
@@ -211,7 +224,7 @@ def save_restore_helpers(img):
 def build_elf(img, out_path):
     data = bytearray(img.data)
     helpers = save_restore_helpers(img)
-    saves = [(a, b) for a, b, f in helpers if f in (0xF9C1FF68, 0xD9CCFF70, 0xC9CCFF70)]
+    saves = [(a, b) for a, b, f in helpers if f in (0xF9C1FF68, 0xD9CCFF70, 0xC9CCFF70, 0x34560000)]
     rest_gpr = [(a, b) for a, b, f in helpers if f == 0xE9C1FF68]
     patched = 0
     t0, t1 = img.text
