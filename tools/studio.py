@@ -1186,6 +1186,16 @@ def opencode_models():
     return out
 
 
+DEFAULT_THINKING = 'model default'
+
+
+def model_variants(model):
+    """Thinking levels (opencode variants) the user's config gives this model."""
+    pn, _, mid = model.partition('/')
+    prov = (opencode_config().get('provider') or {}).get(pn) or {}
+    return list(((prov.get('models') or {}).get(mid) or {}).get('variants') or {})
+
+
 def find_opencode():
     s = load_settings().get('opencode')
     for c in (s, shutil.which('opencode'), '/home/linuxbrew/.linuxbrew/bin/opencode',
@@ -1238,6 +1248,11 @@ class AiTab(QtWidgets.QWidget):
         self.model = QtWidgets.QComboBox()
         self.model.setEditable(True)
         form.addRow('AI model', self.model)
+        self.thinking = QtWidgets.QComboBox()
+        self.thinking.setToolTip('How hard the model thinks before each step (its opencode variants). '
+                                 '"high" is a good balance; "xhigh" is slower and fills the context faster.')
+        form.addRow('Thinking', self.thinking)
+        self.model.currentTextChanged.connect(self.fill_thinking)
         lay.addLayout(form)
         lay.addWidget(hint('Context: 32k is enough for intro skips and "spend" patches; use 64k or more for ammo, health and '
                            'FPS, 128k+ for graphics, FOV and code caves. Bigger models find patches more reliably.'))
@@ -1257,7 +1272,22 @@ class AiTab(QtWidgets.QWidget):
         if self.model.count() == 0:
             for m in opencode_models():
                 self.model.addItem(m)
+            self.fill_thinking()
         self.update_progress()
+
+    def fill_thinking(self, *_):
+        levels = model_variants(self.model.currentText().strip())
+        self.thinking.clear()
+        self.thinking.addItems(levels + [DEFAULT_THINKING])
+        want = load_settings().get('ai_thinking', 'high')
+        pick = next((x for x in (want, 'high', 'medium') if x in levels or x == DEFAULT_THINKING), DEFAULT_THINKING)
+        self.thinking.setCurrentText(pick)
+
+    def model_arg(self):
+        """The -m value: provider/model, plus #level when a thinking level is chosen."""
+        model = self.model.currentText().strip()
+        level = self.thinking.currentText().strip()
+        return f'{model}#{level}' if level and level != DEFAULT_THINKING else model
 
     def update_progress(self):
         g = self.studio.game
@@ -1427,6 +1457,7 @@ For anything you could not find, say what you tried and what you would need
         model = self.model.currentText().strip()
         s = load_settings()
         s['ai_model'] = model
+        s['ai_thinking'] = self.thinking.currentText().strip() or DEFAULT_THINKING
         save_settings(s)
         perm = {'rea_*': 'deny'}
         perm.update({f'rea_{t}': 'allow' for t in REA_TOOLS})
@@ -1455,7 +1486,7 @@ For anything you could not find, say what you tried and what you would need
             g = self.studio.game
             os.makedirs(os.path.join(g.dir, 'scratch'), exist_ok=True)
             self.write_agent_config()
-            model = self.model.currentText().strip()
+            model = self.model_arg()
             goals = [([n], None) for n in names] + ([([], extra)] if extra else [])
             steps = []
             for i, (gn, ge) in enumerate(goals, 1):
@@ -1470,7 +1501,7 @@ For anything you could not find, say what you tried and what you would need
             except Exception as e:                   # noqa: BLE001
                 self.studio.log(f'Could not open a terminal: {e}. Run: {" ".join(script)}')
                 return
-            self.studio.log(f'Started your AI in {where}: {len(steps)} goal(s), one fresh session each '
+            self.studio.log(f'Started your AI in {where} with {model}: {len(steps)} goal(s), one fresh session each '
                             f'({", ".join(l for l, _ in steps)}). New patches show up in the Patches tab.')
         self.ensure_ready(go)
 

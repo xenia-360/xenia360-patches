@@ -24,6 +24,8 @@ games in its library.
    **opencode** with your model and REA, **one goal at a time, each in a fresh
    session**. A small local model stays fast and focused that way; ticking 10
    boxes into one session fills its context and slows it right down.
+   **Thinking** (next to the model) sets how hard it thinks: `high` is the
+   default; `xhigh` is slower and fills the context faster.
    The terminal shows **everything the AI does**: its thinking, each tool call
    with a short result, its messages and token use. While it is busy, a
    ticking "working: 1m20s since the last update" line shows it is still
