@@ -8,6 +8,14 @@ Shadow). Read `WORKFLOW.md` first for the rules.
 Addresses in the examples are Dead Space 2 (Title Update 1); every game is
 different, so they show the *shape* to look for, not values to reuse.
 
+## Goals, not names
+
+A request like "Infinite Money" is a goal: apply it to the game's own version
+of the idea (gold, souls, red orbs, credits, scrap) and name the patch the way
+the game does ("Infinite Red Orbs"). Ammo can be bullets, arrows, magic or
+throwables; health can be lives or shields. If a game has nothing like it,
+skip it and say why. Don't patch something unrelated instead.
+
 ## 0. Before any recipe
 
 1. **Open the game.** In REA: `open_binary` on the decompiler file

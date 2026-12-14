@@ -1225,6 +1225,9 @@ class AiTab(QtWidgets.QWidget):
             self.checks.append(c)
             grid.addWidget(c, i // 3, i % 3)
         lay.addWidget(box)
+        self.suggest = QtWidgets.QCheckBox('Also suggest other good patches for this game (listed only, not made)')
+        self.suggest.setChecked(True)
+        lay.addWidget(self.suggest)
         lay.addWidget(QtWidgets.QLabel('Anything else (optional):'))
         self.custom = QtWidgets.QPlainTextEdit()
         self.custom.setPlaceholderText('e.g. "Make the stasis recharge instantly" or "The 60 FPS patch makes the game too fast: fix it"')
@@ -1279,6 +1282,22 @@ class AiTab(QtWidgets.QWidget):
         wants = '\n'.join(f'- **{n}** (method: {recipes[n]})' for n in names)
         if extra:
             wants += f'\n- Also: {extra}'
+        wants += '''
+
+Each item is a goal, not a literal name. Apply it to this game's own version
+of the idea:
+- money: gold, souls, orbs, credits, scrap, parts…
+- ammo: bullets, arrows, magic, throwables, energy…
+- health: health, lives, shields, armour…
+- items: healing items and other consumables…
+Name the patch after what the game calls it (for example "Infinite Red Orbs").
+If the game has nothing like an item (no ammo in a fighting game), skip it and
+say why. Do not make unrelated patches instead.'''
+        if self.suggest.isChecked():
+            wants += '''
+
+Then list up to 5 other patches that would suit this game (with where you saw
+the evidence: strings, functions). Do not make those; the player will choose.'''
         return f"""# Task: make Xenia patches for {g.title} ({g.tid})
 
 You are making patches for the Xenia360 patch catalog. Work only from the game's
