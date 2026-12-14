@@ -831,8 +831,12 @@ class ExploreTab(QtWidgets.QWidget):
 
     def result_clicked(self, idx):
         refs = self.results.item(idx.row(), 2).text().split()
-        target = refs[0] if refs else self.results.item(idx.row(), 0).text()
-        self.goto(int(target, 16))
+        target = int(refs[0] if refs else self.results.item(idx.row(), 0).text(), 16)
+        img = self.studio.game.image()
+        if img and not (img.text[0] <= target < img.text[1]):
+            self.references(target)        # data: list who uses it instead of disassembling data
+            return
+        self.goto(target)
 
     def goto_text(self):
         try:
@@ -896,12 +900,23 @@ class ExploreTab(QtWidgets.QWidget):
         rows = img.branches().get(target, [])
         self.show_list(f'Callers of 0x{target:08X}', [(s, f'{"bl" if call else "b"}') for s, call in rows])
 
-    def references(self):
+    def references(self, a=None):
         img = self.img()
-        if not img or self.current is None:
+        if not img:
             return
-        a = self.selected_addr()
-        self.show_list(f'Code that uses 0x{a:08X}', [(x, '') for x in img.refs(a)])
+        if a is None:
+            if self.current is None:
+                return
+            a = self.selected_addr()
+        items = [(x, 'code') for x in img.refs(a)]
+        # pointers to it stored in data (tables of names, method tables)
+        pat = a.to_bytes(4, 'big')
+        i = img.data.find(pat)
+        while i != -1 and len(items) < 200:
+            if i % 4 == 0:
+                items.append((img.base + i, 'pointer in data'))
+            i = img.data.find(pat, i + 1)
+        self.show_list(f'Uses of 0x{a:08X}', items)
 
     def show_list(self, title, items):
         img = self.studio.game.image()
@@ -910,7 +925,7 @@ class ExploreTab(QtWidgets.QWidget):
             r = self.results.rowCount()
             self.results.insertRow(r)
             f = img.func_of(a)
-            vals = (f'0x{a:08X}', f'{note} in function 0x{f[0]:08X}' if f else note, f'0x{a:08X}')
+            vals = (f'0x{a:08X}', f'{note} in function 0x{f[0]:08X}' if f else note, '' if note == 'pointer in data' else f'0x{a:08X}')
             for c, t in enumerate(vals):
                 self.results.setItem(r, c, QtWidgets.QTableWidgetItem(t))
         self.studio.log(f'{title}: {len(items)} found (listed above; double-click to read).')
