@@ -20,8 +20,10 @@ games in its library.
 2. **AI agent tab**: tick the patches you want (Infinite Ammo, 60 FPS, Skip
    Intro Logos, …) and press **Start AI agent**.
 3. The Studio prepares the game (unpacks its code, works out the version
-   hash, makes the decompiler file), then opens **opencode** in a terminal
-   with your model, REA, and the task typed in. Press Enter there.
+   hash, makes the decompiler file), then opens a terminal that runs
+   **opencode** with your model and REA, **one goal at a time, each in a fresh
+   session**. A small local model stays fast and focused that way; ticking 10
+   boxes into one session fills its context and slows it right down.
 4. The AI finds the patches **from the game code, without the game running**,
    following `RECIPES.md`. It saves each patch to your test file, switched on,
    and tells you how to test it.

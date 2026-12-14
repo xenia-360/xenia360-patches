@@ -1271,9 +1271,12 @@ class AiTab(QtWidgets.QWidget):
             return
         then()
 
-    def task_text(self):
+    def task_text(self, names=None, extra=None, suggest=None):
         g = self.studio.game
-        names, extra = self.chosen()
+        if names is None:
+            names, extra = self.chosen()
+        if suggest is None:
+            suggest = self.suggest.isChecked()
         recipes = {n: r for n, r in AI_TASKS}
         py = os.path.join(REPO, '.venv', 'Scripts' if WINDOWS else 'bin', 'python')
         tool = f'"{py}" "{os.path.join(HERE, "x360patch.py")}"'
@@ -1293,7 +1296,7 @@ of the idea:
 Name the patch after what the game calls it (for example "Infinite Red Orbs").
 If the game has nothing like an item (no ammo in a fighting game), skip it and
 say why. Do not make unrelated patches instead.'''
-        if self.suggest.isChecked():
+        if suggest:
             wants += '''
 
 Then list up to 5 other patches that would suit this game (with where you saw
@@ -1329,6 +1332,15 @@ code (static analysis); the player is not running the game.
 5. Check the file: `{tool} check {g.image_path} "{local}"`.
 6. Do not commit or publish anything. The player tests first.
 
+## Working tips (your context is limited)
+- Work on the goal(s) above only, and save a patch as soon as you are confident
+  in it; then report.
+- Keep tool output small: ask REA for `detail: "summary"` first, disassemble
+  short ranges, filter string searches with a precise regex.
+- Put any helper files you write in `{os.path.join(g.dir, 'scratch')}`.
+- If a goal turns out to be impossible from the code alone, stop and say so
+  instead of searching forever.
+
 ## When you finish
 For every patch, report:
 - the patch name;
@@ -1350,7 +1362,7 @@ For anything you could not find, say what you tried and what you would need
         perm.update({f'rea_{t}': 'allow' for t in REA_TOOLS})
         perm['external_directory'] = {'*': 'deny', f'{REPO}/**': 'allow', f'{work_root()}/**': 'allow',
                                       f'{os.path.dirname(g.local_file())}/**': 'allow'}
-        perm['bash'] = {'*': 'allow', 'git push*': 'deny', 'git commit*': 'deny', '*xmem.py watch*': 'ask'}
+        perm['bash'] = {'*': 'allow', 'git push*': 'deny', 'git commit*': 'deny', '*xmem.py watch*': 'deny'}
         cfg = {'$schema': 'https://opencode.ai/config.json', 'default_agent': 'xenia360-patcher',
                'agent': {'xenia360-patcher': {
                    'description': 'Makes Xenia game patches for the Xenia360 catalog with REA and the Patch Studio tools',
@@ -1371,18 +1383,52 @@ For anything you could not find, say what you tried and what you would need
 
         def go():
             g = self.studio.game
-            task = os.path.join(g.dir, 'ai-task.md')
-            open(task, 'w', encoding='utf-8').write(self.task_text())
+            os.makedirs(os.path.join(g.dir, 'scratch'), exist_ok=True)
             self.write_agent_config()
-            prompt = f'Read the file {task} and do the task it describes.'
+            model = self.model.currentText().strip()
+            goals = [([n], None) for n in names] + ([([], extra)] if extra else [])
+            steps = []
+            for i, (gn, ge) in enumerate(goals, 1):
+                label = gn[0] if gn else 'Your request'
+                path = os.path.join(g.dir, f'ai-task-{i}.md')
+                last = i == len(goals)
+                open(path, 'w', encoding='utf-8').write(self.task_text(gn, ge, suggest=last and self.suggest.isChecked()))
+                steps.append((label, path))
+            script = self.write_runner(oc, model, steps)
             try:
-                where = launch_in_terminal([oc, REPO, '--prompt', prompt], REPO)
+                where = launch_in_terminal(script, REPO)
             except Exception as e:                   # noqa: BLE001
-                self.studio.log(f'Could not open a terminal: {e}. Run: {oc} {REPO} --prompt "{prompt}"')
+                self.studio.log(f'Could not open a terminal: {e}. Run: {" ".join(script)}')
                 return
-            self.studio.log(f'Started your AI in {where} with the task {task}.\n'
-                            'Press Enter there to send the task. New patches will show in the Patches tab.')
+            self.studio.log(f'Started your AI in {where}: {len(steps)} goal(s), one fresh session each '
+                            f'({", ".join(l for l, _ in steps)}). New patches show up in the Patches tab.')
         self.ensure_ready(go)
+
+    def write_runner(self, oc, model, steps):
+        """A script that runs one opencode session per goal, in order."""
+        g = self.studio.game
+        title = g.title.replace('"', "'")
+        if WINDOWS:
+            path = os.path.join(g.dir, 'ai-run.bat')
+            lines = ['@echo off', f'cd /d "{REPO}"']
+            for i, (label, task) in enumerate(steps, 1):
+                lines += [f'echo.', f'echo ===== Goal {i}/{len(steps)}: {label} =====',
+                          f'"{oc}" run --agent xenia360-patcher -m "{model}" --title "{title}: {label}" '
+                          f'"Read the file {task} and do the task it describes."']
+            lines += ['echo.', 'echo All goals done. New patches are in the Patch Studio Patches tab.', 'pause']
+            open(path, 'w').write('\r\n'.join(lines) + '\r\n')
+            return [path]
+        path = os.path.join(g.dir, 'ai-run.sh')
+        lines = ['#!/usr/bin/env bash', f'cd "{REPO}"']
+        for i, (label, task) in enumerate(steps, 1):
+            lines += [f'printf "\\n===== Goal {i}/{len(steps)}: {label} =====\\n\\n"',
+                      f'"{oc}" run --agent xenia360-patcher -m "{model}" --title "{title}: {label}" '
+                      f'"Read the file {task} and do the task it describes."']
+        lines += ['printf "\\nAll goals done. New patches are in the Patch Studio Patches tab.\\n"',
+                  'read -r -p "Press Enter to close. " _']
+        open(path, 'w').write('\n'.join(lines) + '\n')
+        os.chmod(path, 0o755)
+        return ['bash', path]
 
     def copy_task(self):
         g = self.studio.game
