@@ -24,6 +24,11 @@ games in its library.
    **opencode** with your model and REA, **one goal at a time, each in a fresh
    session**. A small local model stays fast and focused that way; ticking 10
    boxes into one session fills its context and slows it right down.
+   The terminal shows **everything the AI does**: its thinking, each tool call
+   with a short result, its messages and token use. While it is busy, a
+   ticking "working: 1m20s since the last update" line shows it is still
+   alive. The raw events are also saved to `ai-log-N.jsonl` in the game's
+   work folder.
 4. The AI finds the patches **from the game code, without the game running**,
    following `RECIPES.md`. It saves each patch to your test file, switched on,
    and tells you how to test it.

@@ -1469,13 +1469,20 @@ For anything you could not find, say what you tried and what you would need
         """A script that runs one opencode session per goal, in order."""
         g = self.studio.game
         title = g.title.replace('"', "'")
+        # --format json streams every step; ocview.py shows it readably (thinking, tool calls, results)
+        # with a ticking "working" line, and saves the raw events to ai-log-N.jsonl.
+        view = os.path.join(HERE, 'ocview.py')
+        py = sys.executable
+        if WINDOWS and os.path.basename(py).lower() == 'pythonw.exe':
+            py = os.path.join(os.path.dirname(py), 'python.exe')
         if WINDOWS:
             path = os.path.join(g.dir, 'ai-run.bat')
             lines = ['@echo off', f'cd /d "{REPO}"']
             for i, (label, task) in enumerate(steps, 1):
                 lines += [f'echo.', f'echo ===== Goal {i}/{len(steps)}: {label} =====',
-                          f'"{oc}" run --agent xenia360-patcher -m "{model}" --title "{title}: {label}" '
-                          f'"Read the file {task} and do the task it describes."']
+                          f'"{oc}" run --format json --thinking --agent xenia360-patcher -m "{model}" '
+                          f'--title "{title}: {label}" "Read the file {task} and do the task it describes." '
+                          f'| "{py}" -u "{view}" --log "{os.path.join(g.dir, f"ai-log-{i}.jsonl")}"']
             lines += ['echo.', 'echo All goals done. New patches are in the Patch Studio Patches tab.', 'pause']
             open(path, 'w').write('\r\n'.join(lines) + '\r\n')
             return [path]
@@ -1483,8 +1490,9 @@ For anything you could not find, say what you tried and what you would need
         lines = ['#!/usr/bin/env bash', f'cd "{REPO}"']
         for i, (label, task) in enumerate(steps, 1):
             lines += [f'printf "\\n===== Goal {i}/{len(steps)}: {label} =====\\n\\n"',
-                      f'"{oc}" run --agent xenia360-patcher -m "{model}" --title "{title}: {label}" '
-                      f'"Read the file {task} and do the task it describes."']
+                      f'"{oc}" run --format json --thinking --agent xenia360-patcher -m "{model}" '
+                      f'--title "{title}: {label}" "Read the file {task} and do the task it describes." '
+                      f'| "{py}" -u "{view}" --log "{os.path.join(g.dir, f"ai-log-{i}.jsonl")}"']
         lines += ['printf "\\nAll goals done. New patches are in the Patch Studio Patches tab.\\n"',
                   'read -r -p "Press Enter to close. " _']
         open(path, 'w').write('\n'.join(lines) + '\n')
