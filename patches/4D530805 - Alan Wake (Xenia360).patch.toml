@@ -1,0 +1,213 @@
+title_name = "Alan Wake"
+title_id = "4D530805"
+hash = "C7BBFAD65BC0D6B3" # default.xex, base game (no title update)
+# Not yet tested in game: published at the player's request, without an in-game check.
+
+[[patch]]
+    name = "Infinite Ammo"
+    desc = "Gun ammo never runs out: every shot leaves the magazine and reserve counts unchanged."
+    author = "Xenia360"
+    is_enabled = false
+
+    # 0x824212b8 is the ammo-consume routine (its only caller is 0x8227cba0, inside the fire routine 0x8227cab8). It lowers two counters: the reserve at table[(field0+5)*4] and the magazine at table[(pool+8)*4].
+    # 0x824212d8 and 0x82421310: addi r11,r11,-1 -> addi r11,r11,0. The clamp/store below still writes the same value back, so the counts never drop; the out-of-ammo check (cmpwi cr6,r5,0) still behaves correctly for a genuinely empty weapon.
+    [[patch.be32]]
+        address = 0x824212d8
+        value = 0x396b0000
+    [[patch.be32]]
+        address = 0x82421310
+        value = 0x396b0000
+
+[[patch]]
+    name = "Player Invulnerable"
+    desc = "Alan never takes damage: the game's invulnerability check always reports the player as invulnerable, so enemy hits and hazards are ignored."
+    author = "Xenia360"
+    is_enabled = false
+
+    # IsInvulnerable fn_823B61D8(entity in r3) returns 1 when the entity invuln flag +0x1BC or alt flag +0x339 is set, or when +0x125 and the global invuln state ([0x82EEDE9C] via fn_8222A528) pass. The damage applier fn_823B82F0 calls it first at 0x823B8328 (victim = [event+0x70]) and jumps to its no-damage epilogue 0x823B8C18 when it returns 1; other callers use it for the invuln-hit reaction. Hook: replace entry instruction mflr r12 with b cave.
+    # Cave at 0x82BF29B0. Player entity = [[0x82EEED48]+0x20]: the manager global 0x82EEED48 is stored by constructor fn_823B67A0 (stw at 0x823B68A4) and cleared by fn_823B6B58 (0x823B6EDC); the HUD fn_82307AD0 (0x82309698) and damage-context fn_823BA860 (0x823BA870) read the player entity the same way. If r3 equals the player entity, return 1; otherwise replay mflr r12 and continue at 0x823B61DC. NULL-safe: manager or player slot NULL takes the original path.
+    # Result: the player takes no damage at all and the game plays its own invuln-hit feedback, matching the developer cheat Player Invulnerable (string 0x8210A48C). Not covered: scripted instant deaths that set health directly through the script API SetNormalizedHealth (fn_823B5148); the game's own cheat behaves the same way.
+    [[patch.be32]]
+        address = 0x823b61d8
+        value = 0x4883c7d8
+    [[patch.be32]]
+        address = 0x82bf29b0
+        value = 0x3d8082ef
+    [[patch.be32]]
+        address = 0x82bf29b4
+        value = 0x818ced48
+    [[patch.be32]]
+        address = 0x82bf29b8
+        value = 0x2f0c0000
+    [[patch.be32]]
+        address = 0x82bf29bc
+        value = 0x41820018
+    [[patch.be32]]
+        address = 0x82bf29c0
+        value = 0x818c0020
+    [[patch.be32]]
+        address = 0x82bf29c4
+        value = 0x7f036000
+    [[patch.be32]]
+        address = 0x82bf29c8
+        value = 0x4082000c
+    [[patch.be32]]
+        address = 0x82bf29cc
+        value = 0x38600001
+    [[patch.be32]]
+        address = 0x82bf29d0
+        value = 0x4e800020
+    [[patch.be32]]
+        address = 0x82bf29d4
+        value = 0x7d8802a6
+    [[patch.be32]]
+        address = 0x82bf29d8
+        value = 0x4b7c3804
+
+[[patch]]
+    name = "Infinite Flares"
+    desc = "Throwing a flare never lowers the flare count, so you never run out of flares."
+    author = "Xenia360"
+    is_enabled = false
+
+    # fn_821ED470 takes the held throwable out of the inventory; called by the throw-spawn path fn_821F3DB0 (addi r30,r31,0xc then bl fn_821ED470) and by fn_8242FAF8. r3 = throwable inventory = throwable_comp+0xC; selected slot index at [inv+0], counts at inv+0xC+4*slot (comp+0x18/0x1C), clamp max 20.
+    # It stores the new count twice: 0x821ed55c is the debug infinite-flag path (only runs when throwable_comp+0x24 is set, clamps to min 1) and 0x821ed590 is the normal retail decrement. NOP both so the count is never written; the flare still spawns from fn_821F3DB0 but the inventory never depletes. Return value is unaffected.
+    [[patch.be32]]
+        address = 0x821ed55c
+        value = 0x60000000
+    [[patch.be32]]
+        address = 0x821ed590
+        value = 0x60000000
+
+[[patch]]
+    name = "Infinite Batteries"
+    desc = "Flashlight batteries never run out. The battery-count decrement in the flashlight tick is removed, so once you have at least one battery the flashlight stays powered."
+    author = "Xenia360"
+    is_enabled = false
+
+    # fn_823bf180 is the LightSource/flashlight tick (method table 0x82191f08). It decrements the battery count [comp+0xE4] here every tick. NOPing the store keeps the count constant. The count gates the drain (fn_823bf098 requires count>=1 at 0x823bf138) and is what GetBatteryCount/HUD report, so the flashlight never loses power.
+    [[patch.be32]]
+        address = 0x823bf1d0
+        value = 0x60000000
+
+[[patch]]
+    name = "One-Hit Kills"
+    desc = "Any hit kills: damage to enemies is amplified so their health drops to zero in a single hit. Alan himself takes normal damage."
+    author = "Xenia360"
+    is_enabled = false
+
+    # Damage applier fn_823B82F0 (callers: fn_821E6E00, fn_8220B9B8, fn_8228CC38, fn_8239C398, fn_823B0850, fn_823B50D0, fn_823C74E8, script API fn_8244CD98): r3 = victim healthComp (= [entity+0x1C0], loaded by e.g. fn_823B50D0 at 0x823B50E8), f1 = damage, r5 = damage type, victim = [healthComp+0x70]. f28 = final damage after the difficulty multiplier (fmuls at 0x823B84B8) and victim resistance (fn_821F7C20, fmuls at 0x823B8524); every path converges at 0x823B8528 'stw r26, 8(r31)', replaced here with b cave. Register state at the hook: r31 = healthComp, r26 = type, f28 = damage, f30 = 0.0, f31 = 1.0; r0/r11/r12/f0/cr1 are dead at the hook (rewritten before any later read).
+    # Cave 0x82BF29E0: skips when damage <= 0 (fcmpu vs f30 = 0.0, so harmless events stay harmless), when the player manager [0x82EEED48] or player entity [[0x82EEED48]+0x20] is NULL (NULL-safe, same chain fn_823BA860 loads at 0x823B8670 and the Player Invulnerable patch uses), or when the victim IS the player (cmpw cr1) - Alan keeps vanilla damage. Otherwise f28 = [healthComp+0x2C] (current health ratio) * [healthComp+0x30] (max health) + 1.0 (f31).
+    # Lethal path: fn_823B82F0 then calls fn_823BA9B8 (healthComp+0x20, f1 = f28, type) at 0x823B8B84; it subtracts f28/[healthComp+0x30] from the ratio at healthComp+0x2C, which is now <= 0 (remaining = -1/maxHealth), stores it clamped (0.0 via the fsel chain with constants [0x820F5BF8] = 0.0 / [0x820F5C08] = 1.0) and returns 3 = dead. fn_823B82F0 then runs its own death handling: fn_823B4D18(victim) at 0x823B8BC4, fn_823B09E8([victim+0x160]) and the victim vtable[1] call at 0x823B8C08. Invulnerable victims (IsInvulnerable at 0x823B8328, before the hook) and entities failing the victim's vtable[0x70] damage-ability check (0x823B8348) still take no damage, as in the vanilla game.
+    [[patch.be32]]
+        address = 0x823b8528
+        value = 0x4883a4b8
+    [[patch.be32]]
+        address = 0x82bf29e0
+        value = 0xfc9cf000
+    [[patch.be32]]
+        address = 0x82bf29e4
+        value = 0x4085003c
+    [[patch.be32]]
+        address = 0x82bf29e8
+        value = 0x801f0070
+    [[patch.be32]]
+        address = 0x82bf29ec
+        value = 0x3d6082ef
+    [[patch.be32]]
+        address = 0x82bf29f0
+        value = 0x816bed48
+    [[patch.be32]]
+        address = 0x82bf29f4
+        value = 0x2c8b0000
+    [[patch.be32]]
+        address = 0x82bf29f8
+        value = 0x41860028
+    [[patch.be32]]
+        address = 0x82bf29fc
+        value = 0x816b0020
+    [[patch.be32]]
+        address = 0x82bf2a00
+        value = 0x2c8b0000
+    [[patch.be32]]
+        address = 0x82bf2a04
+        value = 0x4186001c
+    [[patch.be32]]
+        address = 0x82bf2a08
+        value = 0x7c805800
+    [[patch.be32]]
+        address = 0x82bf2a0c
+        value = 0x41860014
+    [[patch.be32]]
+        address = 0x82bf2a10
+        value = 0xc01f0030
+    [[patch.be32]]
+        address = 0x82bf2a14
+        value = 0xc39f002c
+    [[patch.be32]]
+        address = 0x82bf2a18
+        value = 0xef9c0032
+    [[patch.be32]]
+        address = 0x82bf2a1c
+        value = 0xef9cf82a
+    [[patch.be32]]
+        address = 0x82bf2a20
+        value = 0x935f0008
+    [[patch.be32]]
+        address = 0x82bf2a24
+        value = 0x4b7c5b08
+
+[[patch]]
+    name = "60 FPS"
+    desc = "Caps the game at 60 FPS using its own frame limiter: the Maximum FPS setting now defaults to 60 instead of 200 (off)."
+    author = "Xenia360"
+    is_enabled = false
+
+    # Conflicts with "Unlock FPS" (which forces the limiter off): enable only one of the two. The new 60 default applies only when no saved Maximum FPS value exists - if you already saved graphics settings, set Maximum FPS to 60 in-game or reset them.
+    # fn_824776E8 (retail settings init) registers Maximum FPS (id 0x20) at 0x82477E40-0x82477E74: f3=[0x820F5F20]=200.0 is used as both the default and the max, f2=f29=10.0 is the min.
+    # 0x82477E58 'fmr f1,f3' copies the 200.0 default into f1, the float-setting creator's default argument. Replaced with 'lfs f1,0x140(r29)' = [0x820F5CF0] = 60.0 (r29=0x820F5BB0, set at 0x82477B48, not rewritten before here), so the default becomes 60 while the max stays 200 (f3 untouched); f1 is re-read at 0x82477E68 for the re-SetValue.
+    # The frame limiter fn_822116E8 reads Maximum FPS and spin-waits until 1/value seconds have elapsed to cap the frame rate; it skips the wait when value <= 0 or >= 200. Retail default 200 = limiter off; with default 60 the limiter caps the game at 60 FPS.
+    [[patch.be32]]
+        address = 0x82477e58
+        value = 0xc03d0140
+
+[[patch]]
+    name = "Unlock FPS"
+    desc = "Forces the game's frame-rate limiter (Maximum FPS) off so the game never spin-waits to cap its frame rate. Counterpart to the 60 FPS patch - enable only one."
+    author = "Xenia360"
+    is_enabled = false
+
+    # fn_822116E8 is the per-frame function; its head (0x82211720-0x822117B4) is the frame-rate cap. It reads the Maximum FPS setting (id 0x20) into f0 at 0x82211754, skips the wait when f0 <= 0 (ble at 0x8221176C) or f0 >= 200 (bge at 0x82211778), and otherwise spin-waits until 1/f0 seconds elapse (loop 0x82211784-0x822117B4). The clock-stamp update bl 0x821F2810 at 0x822117BC runs on every path.
+    # Change: the bge at 0x82211778 (skip when Maximum FPS >= 200) becomes an unconditional b to 0x822117b8, so the limiter never spin-waits regardless of the Maximum FPS value. Nothing between 0x82211778 and 0x822117b8 has side effects (the mr/fdivs and the spin loop only prepare and perform the wait).
+    # Context: Maximum FPS (id 0x20) is registered at 0x82477E4C-0x82477E74 with default = max = 200.0 ([0x820F5F20] = 0x43480000) and min 10.0, so the retail limiter is already OFF (200 skips the wait). The Maximum FPS string (0x82109D9C) is referenced only at registration; the Lua SetMaximumFPS handler (0x822E8254) is not called by retail scripts; there is no 30.0 float and no code path lowers this setting. The game has no hard 30 FPS cap in code. To run above the display refresh rate, also disable VSync and raise the frame limit in Xenia.
+    [[patch.be32]]
+        address = 0x82211778
+        value = 0x48000040
+
+[[patch]]
+    name = "Skip Intro Logos"
+    desc = "Skips the startup logo movies (Remedy / studio intro) at boot, going straight to the title screen."
+    author = "Xenia360"
+    is_enabled = false
+
+    # Boot intro player fn 0x822deac8 (reached from the app entry via 0x822e2ae8 -> 0x822e2268 -> 0x822df948) loops over startup_mgs.bik and startup_remedy.bik (pointers at 0x82d439a0/0x82d439a4).
+    # 0x822deb30: beq cr6,0x822deb50 -> b 0x822deb50. The vtable call above (slot 0xc) decides whether each movie is played; forcing the 'skip' side means neither logo movie is shown, while the movie objects are still loaded (0x8246acf0) and freed (0x821f3398), so the boot continues normally.
+    [[patch.be32]]
+        address = 0x822deb30
+        value = 0x48000020
+
+[[patch]]
+    name = "Disable Motion Blur"
+    desc = "Motion blur never renders: the game calls this effect Vector Blur, and both places that read its toggle now always report it off, so the vector blur pass is skipped every frame and fast camera movement stays sharp."
+    author = "Xenia360"
+    is_enabled = false
+
+    # Alan Wake's motion blur is internal 'Vector Blur'. The render-frame fn_8226A398 tests byte 0x82D2A031 (debug setting 'Render Vector Blur', ships as 1) at 0x8226B4F8; when nonzero it calls the vector blur setup fn_822A5CC0 at 0x8226B510, which sets the g_fVectorBlurLength/g_mVectorBlurMatrix CVars driving the blur post-process (0x822A6174 -> 0x823A1550 registers g_fVectorBlurLength). fn_822A5CC0 has no other call path (the pointer at 0x821893E0 is function-range metadata, not a call table), and retail keeps the byte at 1: the fn_82479A00 clear block does not run in retail, and the Bloom pass fn_8227F700 gated by the same mechanism is a retail feature.
+    # Patch: force both reads of the toggle to 0 - li r11,0 at 0x8226B4F8 (render frame) and li r8,0 at 0x82287F24 (fn_82287D70, which picks the blur buffer pointer or null for the render-state struct passed to 0x822317B0). The game then takes its own blur-off path everywhere: fn_822A5CC0 is never called, the blur CVars stay 0, and the struct gets a null blur buffer, exactly like the game's own 'Render Vector Blur: off' state.
+    # The skipped stb r29,0x70(r31) at 0x8226B504 only ever writes 0 (r29=0 for the whole function, field zeroed at entry 0x8226A3C0, all 13 stores to it write 0, nothing reads it), so skipping it is unobservable. The dev-console SetVectorBlur (0x8248DE5C) and debug toggle still write the byte, but no reader uses the real value any more.
+    [[patch.be32]]
+        address = 0x8226b4f8
+        value = 0x39600000
+    [[patch.be32]]
+        address = 0x82287f24
+        value = 0x39000000
