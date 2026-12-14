@@ -1245,12 +1245,66 @@ class AiTab(QtWidgets.QWidget):
         row.addWidget(btn('Copy task for another AI', self.copy_task))
         row.addStretch(1)
         lay.addLayout(row)
-        lay.addStretch(1)
+        lay.addWidget(QtWidgets.QLabel('Live progress (updates every 20 seconds while the AI works on this game):'))
+        self.progress = mono_edit()
+        lay.addWidget(self.progress, 1)
+        self.poll = QtCore.QTimer(self, interval=20000, timeout=self.update_progress)
+        self.poll.start()
+        self._polling = False
 
     def refresh(self):
         if self.model.count() == 0:
             for m in opencode_models():
                 self.model.addItem(m)
+        self.update_progress()
+
+    def update_progress(self):
+        g = self.studio.game
+        oc = find_opencode()
+        if not g or not oc or self._polling or self.studio.tabs.currentWidget() is not self:
+            return
+        self._polling = True
+        prefix = f'{g.title.replace(chr(34), chr(39))}:'
+
+        def read():
+            r = subprocess.run([oc, 'session', 'list'], cwd=REPO, capture_output=True, text=True, timeout=30)
+            rows = [l.split('\t') for l in r.stdout.splitlines() if '\t' in l]
+            mine = [row for row in rows if len(row) >= 2 and row[1].startswith(prefix)]
+            if not mine:
+                return None
+            sid, title = mine[0][0], mine[0][1]
+            e = subprocess.run([oc, 'session', 'export', sid], cwd=REPO, capture_output=True, text=True, timeout=60)
+            d = json.loads(e.stdout)
+            lines = []
+            for m in d.get('messages', [])[-25:]:
+                t = time.strftime('%H:%M', time.localtime(m.get('time', {}).get('created', 0) / 1000))
+                for c in m.get('content', []):
+                    if c.get('type') == 'text' and m.get('type') == 'assistant' and c.get('text', '').strip():
+                        lines.append(f'{t}  AI: ' + c['text'].strip().replace('\n', ' ')[:300])
+                    elif c.get('type') == 'tool':
+                        inp = c.get('state', {}).get('input') or {}
+                        what = inp.get('command') or inp.get('procedure') or inp.get('pattern') or inp.get('path') or inp.get('address') or ''
+                        lines.append(f'{t}  {c.get("name", "tool")}: {str(what)[:140]}')
+            running = subprocess.run(['pgrep', '-f', 'ai-run.sh'], capture_output=True).returncode == 0 if not WINDOWS else True
+            return title, lines[-18:], running
+
+        def show(res):
+            self._polling = False
+            if not res:
+                self.progress.setPlainText('No AI session for this game yet.')
+                return
+            title, lines, running = res
+            head = f'Working on: {title}' if running else f'Last session: {title} (the AI run has ended)'
+            self.progress.setPlainText(head + '\n\n' + '\n'.join(lines))
+            self.progress.verticalScrollBar().setValue(self.progress.verticalScrollBar().maximum())
+
+        task = Task(read)
+        task.sig.done.connect(show)
+        task.sig.failed.connect(lambda e: setattr(self, '_polling', False))
+        self.studio._tasks.add(task)
+        task.sig.done.connect(lambda _: self.studio._tasks.discard(task))
+        task.sig.failed.connect(lambda _: self.studio._tasks.discard(task))
+        self.studio.pool.start(task)
 
     def chosen(self):
         names = [c.text() for c in self.checks if c.isChecked()]
