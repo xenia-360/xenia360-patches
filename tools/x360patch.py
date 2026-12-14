@@ -13,8 +13,9 @@ Xbox loads, as dumped by Xenia360's `dump_image` test and, for title updates,
   x360patch func     IMAGE ADDR               the function (from .pdata) containing ADDR
   x360patch dis      IMAGE START [END]        disassemble (END defaults to START+0x40)
   x360patch asm      ADDR "ASM"               assemble at ADDR, print the be32 words
-  x360patch patch    IMAGE --name N --desc D --at ADDR "ASM" [--at ...]
-                                              print a [[patch]] TOML block, checked
+  x360patch patch    IMAGE --name N --desc D --at ADDR "ASM" [--at ...] [--save PATCHFILE]
+                                              print a [[patch]] TOML block, checked; --save adds
+                                              it (switched on) to a patch file, creating it if needed
   x360patch check    IMAGE PATCH.toml         validate a patch file against the image
   x360patch caves    IMAGE PATCH.toml         list code-cave space used by the file
   x360patch hash     IMAGE                    the module hash Xenia uses for patches (needs IMAGE.xex)
@@ -479,7 +480,18 @@ def cmd_patch(a):
         if x in seen:
             sys.exit(f'0x{x:08x} written twice')
         seen.add(x)
-    print(toml_block(a.name, a.desc, a.author, entries, comments, a.enabled))
+    block = toml_block(a.name, a.desc, a.author, entries, comments, a.enabled or bool(a.save))
+    print(block)
+    if a.save:
+        import patchfile
+        pf = patchfile.PatchFile(a.save)
+        if not pf.exists:
+            if not (a.title and a.title_id and a.hash):
+                sys.exit('--save on a new file needs --title, --title-id and --hash')
+            pf.header = patchfile.header_text(a.title, a.title_id, a.hash)
+        pf.upsert(block)
+        pf.save()
+        print(f'saved "{a.name}" to {a.save} (switched on for testing)', file=sys.stderr)
 
 
 def cmd_check(a):
@@ -545,6 +557,8 @@ def main():
     p.add_argument('--author', default='Xenia360'); p.add_argument('--enabled', action='store_true')
     p.add_argument('--at', nargs=2, action='append', metavar=('ADDR', 'ASM'), required=True)
     p.add_argument('--comment', action='append', help='comment line explaining the evidence (repeatable)')
+    p.add_argument('--save', help='add the patch to this patch file (replaces one with the same name)')
+    p.add_argument('--title'); p.add_argument('--title-id'); p.add_argument('--hash')
     p.set_defaults(f=cmd_patch)
     p = sp.add_parser('check'); p.add_argument('image'); p.add_argument('patch'); p.set_defaults(f=cmd_check)
     p = sp.add_parser('caves'); p.add_argument('image'); p.add_argument('patch'); p.set_defaults(f=cmd_caves)

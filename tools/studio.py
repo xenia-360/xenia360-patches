@@ -373,7 +373,7 @@ class SetupTab(QtWidgets.QWidget):
         self.hash_status.setText(f'✔ {h[0]}  ({h[1]}; {h[2]})' if h else '✖ Prepare the game code (step 1) to work it out.')
         self.elf_status.setText(f'✔ {g.elf_path}' if os.path.exists(g.elf_path) else 'Not made yet.')
 
-    def prepare(self):
+    def prepare(self, after=None):
         g = self.studio.game
         tool = find_dump_tool()
         if not tool:
@@ -400,6 +400,8 @@ class SetupTab(QtWidgets.QWidget):
             self.studio.log(out)
             self.studio.log(captured(x360patch.cmd_info, types.SimpleNamespace(image=g.image_path)))
             self.refresh()
+            if after:
+                after()
         self.studio.run(f'Preparing {g.title}…', run, done)
 
     def make_elf(self):
@@ -1131,6 +1133,249 @@ class LiveTab(QtWidgets.QWidget):
         self.studio.log(out.stdout + out.stderr)
 
 
+# ============================================================ AI agent tab
+AI_TASKS = [
+    ('Infinite Ammo', 'RECIPES.md section 1'),
+    ('Invincibility (infinite health)', 'RECIPES.md section 2'),
+    ('Infinite Money / Credits', 'RECIPES.md section 1'),
+    ('Unlimited Items (med packs etc.)', 'RECIPES.md section 1'),
+    ('One-Hit Kills', 'RECIPES.md section 3'),
+    ('60 FPS', 'RECIPES.md section 4'),
+    ('Unlock FPS', 'RECIPES.md section 4'),
+    ('Skip Intro Logos', 'RECIPES.md section 5'),
+    ('Disable Motion Blur', 'RECIPES.md section 6'),
+    ('Disable Depth of Field', 'RECIPES.md section 6'),
+    ('Disable Bloom', 'RECIPES.md section 6'),
+    ('Disable Vignette', 'RECIPES.md section 6'),
+    ('Wider Field of View', 'RECIPES.md section 7'),
+]
+
+# REA tools for static analysis only (no debuggers, devices or captures).
+REA_TOOLS = ['open_binary', 'binary_session', 'binary_overview', 'close_binary', 'procedure_pseudo_code',
+             'procedure_assembly', 'procedure_callers', 'procedure_callees', 'procedure_references', 'procedure_info',
+             'procedure_address', 'analyze_function', 'batch_decompile', 'xrefs', 'find_xrefs_to_name', 'search_strings',
+             'list_strings', 'search_bytes', 'read_bytes', 'read_function_instructions', 'inspect_native_instruction',
+             'inspect_address_context', 'resolve_containing_procedure', 'list_procedures', 'search_procedures',
+             'inspect_analysis_view', 'get_call_graph', 'build_call_path', 'trace_call_path', 'address_name',
+             'list_segments', 'inspect_analysis_settings', 'update_analysis_settings']
+
+
+def opencode_config():
+    p = os.path.expanduser('~/.config/opencode/opencode.json')
+    try:
+        return json.loads(open(p, encoding='utf-8').read(), strict=False)
+    except (OSError, ValueError):
+        return {}
+
+
+def opencode_models():
+    """Models from the user's opencode config, the default first."""
+    c = opencode_config()
+    out = []
+    allm = [f'{pn}/{mid}' for pn, prov in (c.get('provider') or {}).items() for mid in (prov.get('models') or {})]
+    qwen4 = [m for m in allm if 'qwen4' in m.lower() and not re.search(r'-(524k|1m)$', m)]
+    for m in [load_settings().get('ai_model')] + qwen4[:1] + [c.get('model'), c.get('small_model')]:
+        if m and m not in out:
+            out.append(m)
+    for pname, prov in (c.get('provider') or {}).items():
+        for mid in (prov.get('models') or {}):
+            full = f'{pname}/{mid}'
+            if full not in out:
+                out.append(full)
+    return out
+
+
+def find_opencode():
+    s = load_settings().get('opencode')
+    for c in (s, shutil.which('opencode'), '/home/linuxbrew/.linuxbrew/bin/opencode',
+              os.path.expanduser('~/.opencode/bin/opencode'), os.path.expanduser('~/.local/bin/opencode')):
+        if c and os.path.isfile(c):
+            return c
+    return None
+
+
+def launch_in_terminal(argv, cwd):
+    if WINDOWS:
+        subprocess.Popen(['cmd', '/c', 'start', 'Xenia360 AI', 'cmd', '/k'] + argv, cwd=cwd)
+        return 'a new command window'
+    for term, pre in (('konsole', ['--workdir', cwd, '-e']), ('gnome-terminal', [f'--working-directory={cwd}', '--']),
+                      ('kgx', ['--working-directory', cwd, '--']), ('xfce4-terminal', ['--working-directory', cwd, '-x']),
+                      ('alacritty', ['--working-directory', cwd, '-e']), ('kitty', ['--directory', cwd]),
+                      ('wezterm', ['start', '--cwd', cwd, '--']), ('xterm', ['-e'])):
+        t = shutil.which(term)
+        if t:
+            subprocess.Popen([t] + pre + argv, cwd=cwd, start_new_session=True)
+            return term
+    raise RuntimeError('no terminal program found (install Konsole, GNOME Terminal or xterm)')
+
+
+class AiTab(QtWidgets.QWidget):
+    def __init__(self, studio):
+        super().__init__()
+        self.studio = studio
+        lay = QtWidgets.QVBoxLayout(self)
+        lay.addWidget(hint('Your AI (opencode with REA) finds the patches from the game code: the game does not need to run. '
+                           'Tick what you want, press Start, and follow along in the window that opens. '
+                           'New patches appear in the Patches tab, switched on for testing.'))
+        box = QtWidgets.QGroupBox('What to make')
+        grid = QtWidgets.QGridLayout(box)
+        self.checks = []
+        for i, (name, _) in enumerate(AI_TASKS):
+            c = QtWidgets.QCheckBox(name)
+            self.checks.append(c)
+            grid.addWidget(c, i // 3, i % 3)
+        lay.addWidget(box)
+        lay.addWidget(QtWidgets.QLabel('Anything else (optional):'))
+        self.custom = QtWidgets.QPlainTextEdit()
+        self.custom.setPlaceholderText('e.g. "Make the stasis recharge instantly" or "The 60 FPS patch makes the game too fast: fix it"')
+        self.custom.setMaximumHeight(80)
+        lay.addWidget(self.custom)
+        form = QtWidgets.QFormLayout()
+        self.model = QtWidgets.QComboBox()
+        self.model.setEditable(True)
+        form.addRow('AI model', self.model)
+        lay.addLayout(form)
+        lay.addWidget(hint('Context: 32k is enough for intro skips and "spend" patches; use 64k or more for ammo, health and '
+                           'FPS, 128k+ for graphics, FOV and code caves. Bigger models find patches more reliably.'))
+        row = QtWidgets.QHBoxLayout()
+        row.addWidget(btn('Start AI agent', self.start))
+        row.addWidget(btn('Copy task for another AI', self.copy_task))
+        row.addStretch(1)
+        lay.addLayout(row)
+        lay.addStretch(1)
+
+    def refresh(self):
+        if self.model.count() == 0:
+            for m in opencode_models():
+                self.model.addItem(m)
+
+    def chosen(self):
+        names = [c.text() for c in self.checks if c.isChecked()]
+        extra = self.custom.toPlainText().strip()
+        return names, extra
+
+    def ensure_ready(self, then):
+        """Prepare game code and the decompiler file if missing, then call `then`."""
+        g = self.studio.game
+        if not os.path.exists(g.image_path) or not g.meta.get('hash'):
+            self.studio.log('Preparing the game code first…')
+            self.studio.setup_tab.refresh()
+            self.studio.setup_tab.prepare(after=lambda: self.ensure_ready(then))
+            return
+        if not os.path.exists(g.elf_path):
+            self.studio.run('Making the decompiler file…', lambda: captured(x360patch.build_elf, g.image(), g.elf_path),
+                            lambda out: (self.studio.log(out), then()))
+            return
+        then()
+
+    def task_text(self):
+        g = self.studio.game
+        names, extra = self.chosen()
+        recipes = {n: r for n, r in AI_TASKS}
+        py = os.path.join(REPO, '.venv', 'Scripts' if WINDOWS else 'bin', 'python')
+        tool = f'"{py}" "{os.path.join(HERE, "x360patch.py")}"'
+        local = g.local_file()
+        h = g.hash()
+        wants = '\n'.join(f'- **{n}** (method: {recipes[n]})' for n in names)
+        if extra:
+            wants += f'\n- Also: {extra}'
+        return f"""# Task: make Xenia patches for {g.title} ({g.tid})
+
+You are making patches for the Xenia360 patch catalog. Work only from the game's
+code (static analysis); the player is not running the game.
+
+## Make these
+{wants}
+
+## The game
+- Title: {g.title}, Title ID: {g.tid}
+- Version: {g.meta.get('note', '')}, module hash **{h[0] if h else '?'}**
+- Code image (use with the tools): `{g.image_path}`
+- Decompiler file (open with REA): `{g.elf_path}`
+- Player's test patch file (save patches here): `{local}`
+
+## How
+1. Read `RECIPES.md` (how to find each kind of patch) and `AGENTS.md` (rules) in
+   `{REPO}`. `WORKFLOW.md` has more detail and a complete worked example.
+2. Open the game in REA: `open_binary` with path `{g.elf_path}` and provider_id
+   `ghidra`. The first analysis takes a few minutes; wait for it.
+3. Search strings, follow references, decompile functions, and confirm what
+   the code does before changing it. Use `{tool} dis {g.image_path} START END`
+   for exact instructions (REA cannot decompile VMX128 code).
+4. Save each patch with:
+   `{tool} patch {g.image_path} --name "NAME" --desc "WHAT IT DOES" --at 0xADDRESS "INSTRUCTIONS" --comment "WHY" --save "{local}" --title "{g.title}" --title-id {g.tid} --hash {h[0] if h else 'HASH'}`
+   (several `--at` for several places; registers as r3/f1/cr6; labels work).
+   Code caves: `{tool} caves {g.image_path} "{local}"` gives the next free
+   address.
+5. Check the file: `{tool} check {g.image_path} "{local}"`.
+6. Do not commit or publish anything. The player tests first.
+
+## When you finish
+For every patch, report:
+- the patch name;
+- what it does;
+- exactly how to test it in the game;
+- anything to watch for.
+
+For anything you could not find, say what you tried and what you would need
+(for example a short live-memory session).
+"""
+
+    def write_agent_config(self):
+        g = self.studio.game
+        model = self.model.currentText().strip()
+        s = load_settings()
+        s['ai_model'] = model
+        save_settings(s)
+        perm = {'rea_*': 'deny'}
+        perm.update({f'rea_{t}': 'allow' for t in REA_TOOLS})
+        perm['external_directory'] = {'*': 'deny', f'{REPO}/**': 'allow', f'{work_root()}/**': 'allow',
+                                      f'{os.path.dirname(g.local_file())}/**': 'allow'}
+        perm['bash'] = {'*': 'allow', 'git push*': 'deny', 'git commit*': 'deny', '*xmem.py watch*': 'ask'}
+        cfg = {'$schema': 'https://opencode.ai/config.json', 'default_agent': 'xenia360-patcher',
+               'agent': {'xenia360-patcher': {
+                   'description': 'Makes Xenia game patches for the Xenia360 catalog with REA and the Patch Studio tools',
+                   'mode': 'primary', 'model': model, 'permission': perm}}}
+        d = os.path.join(REPO, '.opencode')
+        os.makedirs(d, exist_ok=True)
+        json.dump(cfg, open(os.path.join(d, 'opencode.json'), 'w'), indent=1)
+
+    def start(self):
+        names, extra = self.chosen()
+        if not names and not extra:
+            QtWidgets.QMessageBox.information(self, APP, 'Tick at least one patch, or describe what you want.')
+            return
+        oc = find_opencode()
+        if not oc:
+            QtWidgets.QMessageBox.warning(self, APP, 'opencode was not found. Install it, or use "Copy task for another AI".')
+            return
+
+        def go():
+            g = self.studio.game
+            task = os.path.join(g.dir, 'ai-task.md')
+            open(task, 'w', encoding='utf-8').write(self.task_text())
+            self.write_agent_config()
+            prompt = f'Read the file {task} and do the task it describes.'
+            try:
+                where = launch_in_terminal([oc, REPO, '--prompt', prompt], REPO)
+            except Exception as e:                   # noqa: BLE001
+                self.studio.log(f'Could not open a terminal: {e}. Run: {oc} {REPO} --prompt "{prompt}"')
+                return
+            self.studio.log(f'Started your AI in {where} with the task {task}.\n'
+                            'Press Enter there to send the task. New patches will show in the Patches tab.')
+        self.ensure_ready(go)
+
+    def copy_task(self):
+        g = self.studio.game
+        if not g:
+            return
+
+        def go():
+            QtWidgets.QApplication.clipboard().setText(self.task_text())
+            self.studio.log('Task copied to the clipboard. Paste it to your AI (it needs REA or Ghidra and a shell).')
+        self.ensure_ready(go)
+
+
 # ============================================================ main window
 class Studio(QtWidgets.QMainWindow):
     def __init__(self):
@@ -1164,8 +1409,9 @@ class Studio(QtWidgets.QMainWindow):
         self.make_tab = MakeTab(self)
         self.explore_tab = ExploreTab(self)
         self.live_tab = LiveTab(self)
-        for t, name in ((self.setup_tab, '1. Setup'), (self.patches_tab, '2. Patches'), (self.make_tab, '3. Make a patch'),
-                        (self.explore_tab, 'Explore code'), (self.live_tab, 'Live memory')):
+        self.ai_tab = AiTab(self)
+        for t, name in ((self.ai_tab, 'AI agent'), (self.patches_tab, 'Patches'), (self.make_tab, 'Make a patch'),
+                        (self.explore_tab, 'Explore code'), (self.live_tab, 'Live memory'), (self.setup_tab, 'Setup')):
             self.tabs.addTab(t, name)
         self.tabs.setEnabled(False)
         self.tabs.currentChanged.connect(lambda _: self.refresh_tab())

@@ -14,7 +14,34 @@ game.
 You need Python 3.11 or newer. Xenia360 should be installed and have your
 games in its library.
 
-## Make a patch, step by step
+## The easy way: let your AI do it
+
+1. **Pick a game** on the left.
+2. **AI agent tab**: tick the patches you want (Infinite Ammo, 60 FPS, Skip
+   Intro Logos, …) and press **Start AI agent**.
+3. The Studio prepares the game (unpacks its code, works out the version
+   hash, makes the decompiler file), then opens **opencode** in a terminal
+   with your model, REA, and the task typed in. Press Enter there.
+4. The AI finds the patches **from the game code, without the game running**,
+   following `RECIPES.md`. It saves each patch to your test file, switched on,
+   and tells you how to test it.
+5. Play the game to test, then publish the ones that work from the
+   **Patches** tab.
+
+The AI runs as an opencode agent called `xenia360-patcher`, configured only
+for this folder:
+- It may use REA's analysis tools and the Studio's command-line tools.
+- It can read the game's work folder and write your Xenia patches folder.
+- It can't commit or publish, and it asks before attaching a debugger.
+
+Choose its model in the tab. On context: 32k is enough for intro skips and
+"spend" patches; 64k or more for ammo, health and FPS; 128k+ for graphics,
+FOV and code caves.
+
+No opencode? **Copy task for another AI** copies the same instructions for any
+AI that can run commands and use REA or Ghidra.
+
+## Make a patch yourself, step by step
 
 1. **Pick a game** on the left.
 2. **Setup tab**:
@@ -51,15 +78,16 @@ games in its library.
    - When a patch works, **Publish** sends it to the public catalog,
      switched off by default, so every Xenia360 user can turn it on.
 
-## Working with an AI
+## What the AI knows
 
-**Setup → Copy AI briefing** copies everything an AI needs to continue the
-work: the game, hash, files and where the rules are. Paste it into your AI
-together with your request.
+- `RECIPES.md`: how to find each kind of patch from the code alone, with real
+  examples.
+- `AGENTS.md`: the rules.
+- `WORKFLOW.md`: the full process and the Dead Space 2 worked example.
 
-The AI follows `AGENTS.md` and `WORKFLOW.md` and uses the same tools from
-the command line (`tools/x360patch.py`, `tools/xmem.py`, `tools/bin/x360dump`).
-Anything the AI does shows up in the Studio, and the reverse.
+It uses the same tools from the command line (`tools/x360patch.py`,
+`tools/xmem.py`, `tools/bin/x360dump`), so anything it does shows up in the
+Studio, and the reverse.
 
 ## Where things are
 

@@ -4,7 +4,8 @@ This repository is the Xenia360 patch catalog: Xenia patch files
 (`patches/<TITLEID> - <Title> (Xenia360).patch.toml`) that Xenia360 downloads
 for its users.
 
-Before doing anything, read **WORKFLOW.md**. It has the rules, the tools and
+Before doing anything, read **WORKFLOW.md** (the process and rules) and
+**RECIPES.md** (how to find each kind of patch from the code alone). It has the rules, the tools and
 the step-by-step process. The rules that matter most:
 
 - Never publish a patch the player hasn't tested in-game. Repository copies

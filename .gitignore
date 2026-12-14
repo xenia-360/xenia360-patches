@@ -8,3 +8,4 @@ __pycache__/
 # Patch Studio
 /tools/bin
 /tools/x360dump/target
+/.opencode
