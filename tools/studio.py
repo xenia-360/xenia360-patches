@@ -371,7 +371,8 @@ class SetupTab(QtWidgets.QWidget):
             self.tu.setCurrentIndex(1)
         h = g.hash()
         self.hash_status.setText(f'✔ {h[0]}  ({h[1]}; {h[2]})' if h else '✖ Prepare the game code (step 1) to work it out.')
-        self.elf_status.setText(f'✔ {g.elf_path}' if os.path.exists(g.elf_path) else 'Not made yet.')
+        self.elf_status.setText(f'✔ {g.elf_path}' if x360patch.elf_is_current(g.elf_path) else
+                                'Old file, press Make to rebuild it.' if os.path.exists(g.elf_path) else 'Not made yet.')
 
     def prepare(self, after=None):
         g = self.studio.game
@@ -1319,7 +1320,7 @@ class AiTab(QtWidgets.QWidget):
             self.studio.setup_tab.refresh()
             self.studio.setup_tab.prepare(after=lambda: self.ensure_ready(then))
             return
-        if not os.path.exists(g.elf_path):
+        if not x360patch.elf_is_current(g.elf_path):
             self.studio.run('Making the decompiler file…', lambda: captured(x360patch.build_elf, g.image(), g.elf_path),
                             lambda out: (self.studio.log(out), then()))
             return

@@ -223,6 +223,24 @@ def save_restore_helpers(img):
     return found
 
 
+def elf_is_current(path):
+    """False for a decompiler file made before the section-layout fix
+    (overlapping or misaligned LOAD segments), so callers rebuild it."""
+    try:
+        with open(path, 'rb') as f:
+            h = f.read(64)
+            phoff, = struct.unpack_from('>Q', h, 32)
+            n, = struct.unpack_from('>H', h, 56)
+            f.seek(phoff)
+            ph = [struct.unpack('>IIQQQQQQ', f.read(56)) for _ in range(n)]
+    except (OSError, struct.error):
+        return False
+    loads = sorted((p[3], p[3] + p[6], p[2], p[7]) for p in ph if p[0] == 1)
+    if any(off % al != lo % al for lo, hi, off, al in loads if al > 1):
+        return False
+    return all(a[1] <= b[0] for a, b in zip(loads, loads[1:]))
+
+
 def build_elf(img, out_path):
     data = bytearray(img.data)
     helpers = save_restore_helpers(img)
@@ -242,7 +260,11 @@ def build_elf(img, out_path):
             struct.pack_into('>I', data, a - img.base, 0x60000000); patched += 1          # nop
         elif not v & 1 and any(lo <= t < hi for lo, hi in rest_gpr):
             struct.pack_into('>I', data, a - img.base, 0x4E800020); patched += 1          # blr
-    keep = [s for s in img.sections if s[0] in ('.rdata', '.pdata', '.text', '.data', '.idata') or s[3] & 0x20]
+    # Every section at its exact address. Rounding starts down to 4 KB made
+    # 512-byte-aligned sections (.pdata, BINK, ...) overlap the one before,
+    # and Ghidra then loads one of them as an overlay space where plain
+    # addresses do not resolve.
+    keep = sorted((s for s in img.sections if s[2] > s[1]), key=lambda s: s[1])
     funcs = img.funcs()
     strtab = bytearray(b'\0')
     syms = [b'\0' * 24]
@@ -257,15 +279,17 @@ def build_elf(img, out_path):
     off = EH + PH * nph
     phs, shs, blobs = [], [], []
     for name, lo, hi, flags in keep:
-        a0 = lo & ~0xFFF
-        size = hi - a0
+        off += (lo - off) % 0x1000                   # file offset congruent to the address (p_align)
+        size = hi - lo
         pf = 5 if flags & 0x20 else (6 if flags & 0x80000000 else 4)
-        phs.append(struct.pack('>IIQQQQQQ', 1, pf, off, a0, a0, size, size, 0x1000))
-        shs.append((name, 1, 6 if flags & 0x20 else (3 if flags & 0x80000000 else 2), a0, off, size, 0, 0, 16, 0))
-        blobs.append(bytes(data[a0 - img.base:hi - img.base]))
+        phs.append(struct.pack('>IIQQQQQQ', 1, pf, off, lo, lo, size, size, 0x1000))
+        shs.append((name, 1, 6 if flags & 0x20 else (3 if flags & 0x80000000 else 2), lo, off, size, 0, 0, 16, 0))
+        blobs.append((off, bytes(data[lo - img.base:hi - img.base])))
         off += size
-    text_idx = 1 + [s[0] for s in keep].index(next(s[0] for s in keep if s[3] & 0x20))
-    symblob = syms[0] + b''.join(struct.pack('>IBBHQQ', o, 0x12, 0, text_idx, st, n) for o, st, n in syms[1:])
+
+    def shndx(a):
+        return next((1 + i for i, s in enumerate(keep) if s[1] <= a < s[2]), 0xFFF1)
+    symblob = syms[0] + b''.join(struct.pack('>IBBHQQ', o, 0x12, 0, shndx(st), st, n) for o, st, n in syms[1:])
     sym_off = (off + 7) & ~7
     str_off = sym_off + len(symblob)
     shstr_off = str_off + len(strtab)
@@ -278,7 +302,8 @@ def build_elf(img, out_path):
     out += struct.pack('>HHIQQQIHHHHHH', 2, 21, 1, img.text[0], EH, sh_off, 2, EH, PH, nph, SH, nsh, nsh - 1)
     for p in phs:
         out += p
-    for b in blobs:
+    for o, b in blobs:
+        out += b'\0' * (o - len(out))
         out += b
     out += b'\0' * (sym_off - len(out))
     out += symblob + strtab + shstr
@@ -289,7 +314,9 @@ def build_elf(img, out_path):
         return shstr.index(b'\0' + n.encode() + b'\0') + 1
     for n, typ, fl, addr, o, size, link, info, al, ent in shs:
         out += struct.pack('>IIQQQQIIQQ', name_off(n), typ, fl, addr, o, size, link, info, al, ent)
-    open(out_path, 'wb').write(out)
+    tmp = out_path + '.tmp'
+    open(tmp, 'wb').write(out)
+    os.replace(tmp, out_path)                       # atomic: REA may be reading the old one
     print(f'wrote {out_path}: {len(funcs)} functions, {patched} helper calls neutralized')
     for a, b, f in helpers:
         print(f'  helper 0x{a:08x}-0x{b:08x}')
