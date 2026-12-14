@@ -1,3 +1,10 @@
 # Build output
 /tools/tutool/target
 __pycache__/
+
+# Patch Studio
+/.venv
+
+# Patch Studio
+/tools/bin
+/tools/x360dump/target

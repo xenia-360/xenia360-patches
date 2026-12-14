@@ -1,0 +1,15 @@
+[package]
+name = "x360dump"
+version = "1.0.0"
+edition = "2024"
+description = "Unpack an Xbox 360 game's code image (with its title update) for making Xenia patches"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+aes = "0.8"
+sha1 = "0.10"
+ruzstd = "0.9.1"
+lzxd = { path = "lzxd" }   # lzxd 0.2.7 + LZX DELTA support (preload, decompress_stream)
+
+[profile.release]
+strip = true

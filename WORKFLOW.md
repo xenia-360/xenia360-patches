@@ -44,74 +44,52 @@ These keep the player's games, saves and PC safe. Follow them every time.
 
 ## 2. One-time setup
 
-- **Python 3.11+** with `pip install capstone keystone-engine`. These are the
-  disassembler and assembler used by `tools/x360patch.py`.
-- **Rust** (stable): to build `tools/tutool` and to run Xenia360's image dump.
-- **The Xenia360 source**: `git clone https://github.com/xenia-360/Xenia360`.
-  Its `dump_image` test unpacks a game's code from ISO, GoD or XBLA packages.
+**Easiest: run Patch Studio once** (`./studio.sh` on Linux, `studio.bat` on
+Windows). It creates `.venv/` with everything Python needs and puts the game
+unpacker in `tools/bin/` (built with Rust if installed, otherwise
+downloaded). After that the command-line tools below work with
+`.venv/bin/python` (Windows: `.venv\Scripts\python`). Everything Patch
+Studio does is also possible with these tools, and the reverse.
+
+Manual setup instead:
+- **Python 3.11+** with `pip install -r tools/requirements.txt` (capstone
+  disassembler, keystone assembler, xxhash for the version hash; PySide6 is
+  only for the Studio window).
+- **x360dump** (the game unpacker): `cargo build --release --manifest-path
+  tools/x360dump/Cargo.toml`, or download it from this repository's
+  `x360dump-v1.0.0` release.
 - **A decompiler**: Ghidra 11+ (free). REA's Ghidra provider also works with
   the ELF file this toolkit makes. Without a decompiler you can still work
   from `x360patch dis` disassembly, but it's much slower.
-- Build the title-update tool once:
-
-  ```sh
-  cargo build --release --manifest-path tools/tutool/Cargo.toml
-  # binary: tools/tutool/target/release/tutool
-  ```
 
 ---
 
 ## 3. The process
 
-### Step 1: identify the game and its module hash
+### Step 1 and 2: unpack the game and get its version hash
 
 A patch only applies to one exact build of a game's code, identified by its
-**module hash**.
-
-1. Have the player start the game once, with its title update installed if
-   they use one.
-2. Open Xenia's log (`xenia.log` next to the Xenia binary; for builds that
-   Xenia360 installed, that's `~/.local/share/xenia360/xenia/<canary|edge>/<version>/`
-   on Linux) and find:
-   ```
-   Module Hash: D3BEE0E8EF6F6C52
-   ```
-3. Note the **Title ID** (8 hex digits) shown on the game page in Xenia360 or
-   in the log.
-
-If the game has a title update (TU), the hash belongs to the **updated**
-code. Patch the updated code, not the disc version: addresses differ between
-the two.
-
-### Step 2: get the game's code image
-
-Dump the decrypted, decompressed code from the game file:
-
-```sh
-cd Xenia360
-# Linux build helpers (Fontconfig/ALSA shims on immutable distros like Bazzite)
-source ./linux-build-env.sh && xenia360_fontconfig_env && xenia360_alsa_env
-XENIA360_DUMP_IMAGE="/path/to/Game.iso|/tmp/work/game.bin" \
-XENIA360_DUMP_XEXP="/path/to/title-update-package" \
-  cargo test --release dump_image -- --ignored --nocapture
-```
-
-This writes:
-- `game.bin`: the base image;
-- `game.bin.xex`: the original `default.xex`;
-- `game.bin.xexp`: only if a title update package was given.
+**module hash**. If the game has a title update (TU), Xenia runs the
+**updated** code: patch that, not the disc version (addresses differ).
 
 Title update packages are in Xenia's content folder:
 `content/<profile or 0000000000000000>/<TITLEID>/000B0000/`.
 
-If there is a title update, apply it:
-
 ```sh
-tools/tutool/target/release/tutool game.bin.xex game.bin game.bin.xexp game_tu.bin
+tools/bin/x360dump "/path/to/Game.iso" work/game.bin --title-update "/path/to/TU package"
+python3 tools/x360patch.py hash work/game.bin
 ```
 
-From here on, **IMAGE** means the image that matches the module hash:
-`game_tu.bin` with a TU, `game.bin` without.
+`x360dump` reads ISO/XISO, extracted folders, Games on Demand / XBLA
+packages and `.zar`, and writes `game.bin` (the code image, with the TU
+applied when given) and `game.bin.xex` (the matching header). `hash` prints
+the same **Module Hash** Xenia writes to `xenia.log` when the game starts:
+Xenia hashes the code pages with XXH3-64 after rewriting the import thunks,
+and the tool does the same (checked against Xenia's logs for Dead Space 2
+and Gears of War 2). Leave out `--title-update` for a player who runs the
+game without its update.
+
+From here on, **IMAGE** means that image (`work/game.bin`).
 
 Check it:
 

@@ -32,4 +32,7 @@ it with a player and publishing it. The tools are in `tools/`:
   assemble PowerPC, and generate and check patch TOML.
 - `xmem.py`: read-only memory search in a running Xenia, and a short
   hardware watchpoint (Linux).
-- `tutool/`: applies a title update (`.xexp`) to a game's code image.
+- `x360dump/`: unpacks a game's code image (ISO, GoD, XBLA, ZAR), applying its
+  title update.
+- `studio.py`: **Patch Studio**, a desktop app for all of the above. Start it
+  with `./studio.sh` (Linux) or `studio.bat` (Windows); see `STUDIO.md`.

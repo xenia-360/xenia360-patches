@@ -17,12 +17,13 @@ Xbox loads, as dumped by Xenia360's `dump_image` test and, for title updates,
                                               print a [[patch]] TOML block, checked
   x360patch check    IMAGE PATCH.toml         validate a patch file against the image
   x360patch caves    IMAGE PATCH.toml         list code-cave space used by the file
+  x360patch hash     IMAGE                    the module hash Xenia uses for patches (needs IMAGE.xex)
 
 ASM is PowerPC with ';' or newlines between instructions; r3/f1/cr6 register
 names are accepted, and labels work ("ble cr6, skip; ... skip: li r3, 0").
 Branch targets are absolute addresses ("bl 0x8245e688").
 
-Needs Python 3.11+, capstone and keystone-engine (pip install capstone keystone-engine).
+Needs Python 3.11+, capstone, keystone-engine and xxhash (pip install capstone keystone-engine xxhash).
 """
 import argparse
 import os
@@ -327,7 +328,60 @@ def toml_block(name, desc, author, entries, comments, enabled):
     return '\n'.join(L) + '\n'
 
 
+# --------------------------------------------------------------------------- module hash
+def module_hash(xex, image):
+    """The 'Module Hash' Xenia logs and matches patch files against.
+
+    Xenia (kernel/user_module.cc CalculateHash) hashes the code pages with
+    XXH3-64 after loading, and loading rewrites every kernel import thunk to
+    `sc 2; blr; nop; nop` (cpu/xex_module.cc SetupLibraryImports). `xex` must
+    be the header that matches `image` (the updated header for a title
+    update, as `x360dump` writes it).
+    """
+    import xxhash
+
+    def be32(b, o):
+        return struct.unpack_from('>I', b, o)[0]
+
+    def opt(key):
+        for i in range(be32(xex, 0x14)):
+            if be32(xex, 0x18 + i * 8) == key:
+                return be32(xex, 0x1C + i * 8)
+        return None
+    sec = be32(xex, 0x10)
+    load = be32(xex, sec + 0x110)
+    count = be32(xex, sec + 0x180)
+    infos = [be32(xex, sec + 0x184 + 24 * i) & 0xF for i in range(count)]
+    code = [i for i, v in enumerate(infos) if v == 1]
+    if not code:
+        raise ValueError('no code pages in the XEX header')
+    page = 0x10000 if load < 0x90000000 else 0x1000
+    img = bytearray(image)
+    o = opt(0x103FF)
+    if o:
+        p = o + 0xC + be32(xex, o + 4)
+        end = o + be32(xex, o)
+        while p < end:
+            size = be32(xex, p)
+            n = struct.unpack_from('>H', xex, p + 0x26)[0]
+            for k in range(n):
+                off = be32(xex, p + 0x28 + 4 * k) - load
+                if 0 <= off <= len(img) - 16 and be32(img, off) >> 24 == 1:
+                    struct.pack_into('>4I', img, off, 0x44000042, 0x4E800020, 0x60000000, 0x60000000)
+            if size == 0:
+                break
+            p += size
+    return xxhash.xxh3_64(bytes(img[code[0] * page:(code[-1] + 1) * page])).hexdigest().upper()
+
+
 # --------------------------------------------------------------------------- commands
+def cmd_hash(a):
+    xex_path = a.image + '.xex'
+    if not os.path.exists(xex_path):
+        sys.exit(f'{xex_path} missing: unpack the game with x360dump')
+    print(module_hash(open(xex_path, 'rb').read(), open(a.image, 'rb').read()))
+
+
 def cmd_info(a):
     img = Image(a.image)
     print(f'base 0x{img.base:08x}  machine 0x{img.machine:04x}  functions {len(img.funcs())}')
@@ -494,6 +548,7 @@ def main():
     p.set_defaults(f=cmd_patch)
     p = sp.add_parser('check'); p.add_argument('image'); p.add_argument('patch'); p.set_defaults(f=cmd_check)
     p = sp.add_parser('caves'); p.add_argument('image'); p.add_argument('patch'); p.set_defaults(f=cmd_caves)
+    p = sp.add_parser('hash'); p.add_argument('image'); p.set_defaults(f=cmd_hash)
     a = ap.parse_args()
     a.f(a)
 

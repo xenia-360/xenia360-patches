@@ -1,0 +1,72 @@
+# Xenia360 Patch Studio
+
+A desktop app for making, testing and publishing Xenia game patches. It
+reads your games from Xenia360's library, so there's nothing to set up per
+game.
+
+## Start it
+
+- **Linux**: `./studio.sh` in this folder. The first start sets everything
+  up (a few minutes, internet needed once). `./studio.sh --install` also
+  adds "Xenia360 Patch Studio" to your app menu.
+- **Windows**: double-click `studio.bat`.
+
+You need Python 3.11 or newer. Xenia360 should be installed and have your
+games in its library.
+
+## Make a patch, step by step
+
+1. **Pick a game** on the left.
+2. **Setup tab**:
+   1. Choose the title update you play with, or "None".
+   2. Press **Prepare game code**. The Studio unpacks the game's code and
+      works out its version hash. Xenia only uses a patch file whose hash
+      matches.
+3. **Find what to change**:
+   - **Explore code**: search the game's text ("Ammo", "Health", "FOV",
+     "Invincible") and double-click a result to read the code that uses it.
+     Double-click a branch to follow it; **Back** returns. **Callers** and
+     **References** show where something is used.
+   - **Live memory** (Linux, while the game runs):
+     1. Type a number you see in the game, for example your ammo, and press
+        **First search**.
+     2. Change it in the game (shoot), type the new number and press
+        **Search again**. Repeat until only a few results are left.
+     3. Select one and press **Find the code that changes it**, then change
+        the value in the game within the countdown. This briefly attaches a
+        debugger; the game may stutter for those seconds.
+4. **Make a patch tab**:
+   1. Give the patch a name and description.
+   2. Add a row per change: the address and the new PowerPC instructions,
+      for example `nop`, `blr`, `li r3, 1` or `b 0x82B08920`. **Use in new
+      patch** in Explore fills a row for you.
+   3. The preview shows the original and the new instructions. **Add row at
+      next free cave** gives you free space for longer code.
+   4. Press **Save to my patch file**. The patch is saved switched on, in your
+      own Xenia patches folder.
+5. **Test**: restart the game. Xenia applies patches when a game starts.
+6. **Patches tab**:
+   - Switch patches on or off for testing, **Edit** or **Delete** them, and
+     **Check file** to validate the whole file.
+   - When a patch works, **Publish** sends it to the public catalog,
+     switched off by default, so every Xenia360 user can turn it on.
+
+## Working with an AI
+
+**Setup → Copy AI briefing** copies everything an AI needs to continue the
+work: the game, hash, files and where the rules are. Paste it into your AI
+together with your request.
+
+The AI follows `AGENTS.md` and `WORKFLOW.md` and uses the same tools from
+the command line (`tools/x360patch.py`, `tools/xmem.py`, `tools/bin/x360dump`).
+Anything the AI does shows up in the Studio, and the reverse.
+
+## Where things are
+
+- **Your test patches**: Xenia's `patches` folder
+  (`~/.local/share/Xenia/patches` on Linux), one file per game:
+  `<TITLEID> - <Game> (Xenia360).patch.toml`.
+- **Unpacked game code and decompiler files**:
+  `~/.local/share/xenia360-patch-studio/<TITLEID>/` (Windows:
+  `%LOCALAPPDATA%\Xenia360PatchStudio`).
+- **The public catalog**: `patches/` in this repository.
