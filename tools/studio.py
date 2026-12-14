@@ -1399,6 +1399,14 @@ code (static analysis); the player is not running the game.
   in it; then report.
 - Keep tool output small: ask REA for `detail: "summary"` first, disassemble
   short ranges, filter string searches with a precise regex.
+- REA answers are large JSON. Decompile one function at a time and read big
+  ones in pages; never ask `rea_batch_decompile` for `detail: "complete"`.
+  For a quick look at a few instructions, `{tool} dis {g.image_path} 0xSTART 0xEND`
+  is much smaller than REA.
+- To turn instructions into hex use `{tool} asm 0xADDRESS "li r3, 0; blr"`
+  (it handles branches and labels). Do not call capstone or keystone yourself.
+- Write what you learn (addresses and what they do) into `{notes_path}` as you go,
+  so the next session starts from it.
 - Put any helper files you write in `{os.path.join(g.dir, 'scratch')}`.
 - If a goal turns out to be impossible from the code alone, stop and say so
   instead of searching forever.
