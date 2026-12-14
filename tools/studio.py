@@ -1301,6 +1301,12 @@ say why. Do not make unrelated patches instead.'''
 
 Then list up to 5 other patches that would suit this game (with where you saw
 the evidence: strings, functions). Do not make those; the player will choose.'''
+        notes_path = os.path.join(g.dir, 'notes.md')
+        notes = ''
+        if os.path.exists(notes_path):
+            notes = ('\n## Notes from earlier sessions (leads, not confirmed)\n' +
+                     open(notes_path, encoding='utf-8').read().strip() + '\n'
+                     f'\nAdd anything useful you learn to `{notes_path}` for the next session.\n')
         return f"""# Task: make Xenia patches for {g.title} ({g.tid})
 
 You are making patches for the Xenia360 patch catalog. Work only from the game's
@@ -1316,6 +1322,7 @@ code (static analysis); the player is not running the game.
 - Decompiler file (open with REA): `{g.elf_path}`
 - Player's test patch file (save patches here): `{local}`
 
+{notes}
 ## How
 1. Read `RECIPES.md` (how to find each kind of patch) and `AGENTS.md` (rules) in
    `{REPO}`. `WORKFLOW.md` has more detail and a complete worked example.
