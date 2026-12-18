@@ -1,0 +1,192 @@
+title_name = "Castlevania Lords of Shadow"
+title_id = "4B4E0809"
+hash = "6469F3C81021BD36"  # title update TU_15KS209_000000C000000.00000000000O3
+
+[[patch]]
+    name = "Skip Intro Logos"
+    desc = "Goes straight to the title screen at startup, skipping the legal screen and the Konami, MercurySteam and Kojima Productions logo videos."
+    author = "Xenia360"
+    is_enabled = false
+
+    # Startup videos 0x825A9630 play Video/Legal.bik (or the DLC1/DLC2 copy), Konami.bik,
+    # MercurySteam.bik and KojimaProductions.bik through 0x825F8890, then set the
+    # "logos done" flag (+0x2C = 1) at 0x825A9724. The jump goes straight there.
+    [[patch.be32]]
+        address = 0x825a9660
+        value = 0x480000c4
+
+[[patch]]
+    name = "Infinite Life"
+    desc = "The player never loses Life. Damage through the Life setter is blocked, healing still works, and enemies still take damage normally. Scripted kills that bypass the setter can still happen."
+    author = "Xenia360"
+    is_enabled = false
+
+    # Hook SetLife, the single native Life setter (0x821E64F8, stores the Life word at entity+0x488), with a branch to a code cave at 0x82CF09A0 in unused code space. The hook replaces the first instruction lbz r11, 0x48c(r3).
+    # The cave finds the player through cWorld::GetUsrEntities(0): the world singleton is the pointer at [0x82DC62CC] and the UsrEntities array starts at world+0x344. Single-player game; 42 call sites pass index 0 literally and the Lua UsrEntity(0) binding uses the same slot, so slot 0 is the player.
+    # For the player entity only, when the new Life (r4) is lower than the current Life (+0x488) the cave returns without storing, so Life never drops. Otherwise it re-runs the overwritten lbz and jumps to SetLife+4 (0x821E64FC), leaving healing and enemy damage unchanged. It clobbers only r11 and cr6, which SetLife already clobbers, and falls through to normal SetLife if the world or player pointer is null.
+    [[patch.be32]]
+        address = 0x821e64f8
+        value = 0x48b0a4a8
+    [[patch.be32]]
+        address = 0x82cf09a0
+        value = 0x3d6082dc
+    [[patch.be32]]
+        address = 0x82cf09a4
+        value = 0x816b62cc
+    [[patch.be32]]
+        address = 0x82cf09a8
+        value = 0x2b0b0000
+    [[patch.be32]]
+        address = 0x82cf09ac
+        value = 0x419a001c
+    [[patch.be32]]
+        address = 0x82cf09b0
+        value = 0x816b0344
+    [[patch.be32]]
+        address = 0x82cf09b4
+        value = 0x7f035840
+    [[patch.be32]]
+        address = 0x82cf09b8
+        value = 0x409a0010
+    [[patch.be32]]
+        address = 0x82cf09bc
+        value = 0x81630488
+    [[patch.be32]]
+        address = 0x82cf09c0
+        value = 0x7f045800
+    [[patch.be32]]
+        address = 0x82cf09c4
+        value = 0x4198000c
+    [[patch.be32]]
+        address = 0x82cf09c8
+        value = 0x8963048c
+    [[patch.be32]]
+        address = 0x82cf09cc
+        value = 0x4b4f5b30
+    [[patch.be32]]
+        address = 0x82cf09d0
+        value = 0x4e800020
+
+[[patch]]
+    name = "One-Hit Kills"
+    desc = "Enemies die in a single hit: any damage that would lower an enemy's Life sets it to 0 instead, so the first hit kills. The player still takes damage normally (enable Infinite Life for protection); healing still works and invincible enemies are not killed."
+    author = "Xenia360"
+    is_enabled = false
+
+    # SetLife (fn_821E64F8) is the single native setter for an entity Life (word at entity+0x488). 0x821E651C is its store 'stw r10,0x488(r3)' - the only instruction that lowers a living entity Life; the clamp at 0x821E6510 makes r10 = max(new,0) and the invulnerable check at the top returns early. It is replaced with a branch to the cave.
+    # Cave at 0x82CF09E0 loads the world singleton ([0x82DC62CC]) and the player = UsrEntities[0] ([world+0x344]), the same lookup the Infinite Life patch uses (single-player game; slot 0 is the player). If the entity is the player, or the new Life (r10) is not lower than the current Life (+0x488), it re-runs the store unchanged, so healing, the player and non-damage writes pass through. Otherwise (an enemy taking damage) it sets the new Life to 0 so the first hit kills. It clobbers only r11 and cr6, which SetLife already clobbers, and stores normally if the world or player pointer is null (fail-safe).
+    # Life=0 triggers the game's own death path: fn_821E63D8 checks Life<=0 and calls the death handler (slot 96, fn_821EA388), and Life<PrevLife fires OnDamage. Continuous drain / damage-over-time (the loop around 0x821E9138, Life-=1 per tick) bypasses SetLife, so those ticks are not one-shot; invulnerable entities (+0x48C) return before the store and are not killed.
+    [[patch.be32]]
+        address = 0x821e651c
+        value = 0x48b0a4c4
+    [[patch.be32]]
+        address = 0x82cf09e0
+        value = 0x3d6082dc
+    [[patch.be32]]
+        address = 0x82cf09e4
+        value = 0x816b62cc
+    [[patch.be32]]
+        address = 0x82cf09e8
+        value = 0x2b0b0000
+    [[patch.be32]]
+        address = 0x82cf09ec
+        value = 0x419a0020
+    [[patch.be32]]
+        address = 0x82cf09f0
+        value = 0x816b0344
+    [[patch.be32]]
+        address = 0x82cf09f4
+        value = 0x7f035840
+    [[patch.be32]]
+        address = 0x82cf09f8
+        value = 0x419a0014
+    [[patch.be32]]
+        address = 0x82cf09fc
+        value = 0x81630488
+    [[patch.be32]]
+        address = 0x82cf0a00
+        value = 0x7f0a5800
+    [[patch.be32]]
+        address = 0x82cf0a04
+        value = 0x40980008
+    [[patch.be32]]
+        address = 0x82cf0a08
+        value = 0x39400000
+    [[patch.be32]]
+        address = 0x82cf0a0c
+        value = 0x91430488
+    [[patch.be32]]
+        address = 0x82cf0a10
+        value = 0x4e800020
+
+[[patch]]
+    name = "60 FPS"
+    desc = "The engine waits for two screen refreshes per frame (30 FPS); this makes it wait for one (60 FPS)."
+    author = "Xenia360"
+    # Conflicts with "Unlock FPS" (same addresses): enable only one of the two.
+    is_enabled = false
+
+    # 0x825BFAC4 (3D init fn_825BF488) and 0x824D9F7C (display setup fn_824D9E60): li r4, 2 -> li r4, 1.
+    # Both are startup calls passing the present interval (vertical blanks per flip) to fn_824D2F48, which stores it in bits 12-13 of device word dev+0x2AA4 and emits it to the GPU.
+    # fn_824C4A60 re-emits the stored interval on every flip (0x824DC4BC -> 0x824C4B24: rlwinm takes +0x2AA4 bits 12-13 into r4, then calls fn_824D2F48).
+    # Default 2 = present every 2nd vblank = 30 FPS at 60 Hz; 1 = every vblank = 60 FPS. The device constructor writes dev+0x2AA4 = 0xE (bits 12-13 = 0) before these calls, so 2 is the intentional pacing value, not a hardware default.
+    [[patch.be32]]
+        address = 0x825bfac4
+        value = 0x38800001
+    [[patch.be32]]
+        address = 0x824d9f7c
+        value = 0x38800001
+
+[[patch]]
+    name = "Unlock FPS"
+    desc = "Removes the 30 FPS cap: the engine no longer waits for the screen refresh between frames, so the game can run above 30 FPS. Turn VSync off in Xenia360 (game page > Game settings) and set a Frame limit to cap it (e.g. 60 or 120). Use instead of the 60 FPS patch, not together with it."
+    author = "Xenia360"
+    is_enabled = false
+
+    # 0x825bfac4 (3D init fn_825BF488) and 0x824d9f7c (display setup fn_824D9E60): li r4, 2 -> li r4, 0.
+    # Both pass the present interval (vertical blanks per flip) to the setter fn_824D2F48, which inserts it into bits 12-13 of device word dev+0x2AA4 and emits the word to the GPU command buffer. fn_824C4A60 re-emits the stored interval on every flip (0x824DC4BC -> 0x824C4B24: rlwinm extracts bits 12-13, then calls the setter).
+    # Default 2 = present every 2nd vblank = 30 FPS at 60 Hz; 0 = no wait = uncapped frame rate (requires VSync off in Xenia). Same addresses as the 60 FPS patch (li r4, 1): enable only one of the two.
+    [[patch.be32]]
+        address = 0x825bfac4
+        value = 0x38800000
+    [[patch.be32]]
+        address = 0x824d9f7c
+        value = 0x38800000
+
+[[patch]]
+    name = "Disable Motion Blur"
+    desc = "Removes the motion blur. The effect still runs every frame as the game expects (so skipping cutscenes is safe), but it blurs by zero, so the picture stays sharp."
+    author = "Xenia360"
+    is_enabled = false
+
+    # The motion blur effect (RT::CPixelMotionBlur, slot 0xC4 of the render-effect manager, Begin fn_826B6CD8, End fn_826B6F28) binds a fresh render target and draws the frame into it, the hand-off CMotorApp::GameRender relies on after a skipped video resolves the current target.
+    # End multiplies all three blur shader constants (+0x14, +0x1C, +0x24) by the strength RT_PixelMotionBlurValue (option 0x82EA8AF0, float at +0x2C), loaded through r27 at 0x826B73C0, 0x826B741C and 0x826B7480 (r27 set at 0x826B737C, used for nothing else).
+    # r27 becomes 0x82000000 and the three loads read 0x820011E0, the game's own 0.0 constant, so every blur constant is 0. Earlier versions skipped the pass or never created the effect, which crashes when a cutscene is skipped with Start (error 4D720866).
+    [[patch.be32]]
+        address = 0x826b737c
+        value = 0x3f608200
+    [[patch.be32]]
+        address = 0x826b73c0
+        value = 0xc19b11e0
+    [[patch.be32]]
+        address = 0x826b741c
+        value = 0xc1bb11e0
+    [[patch.be32]]
+        address = 0x826b7480
+        value = 0xc1bb11e0
+
+[[patch]]
+    name = "Disable Depth of Field"
+    desc = "Removes the depth of field blur. The effect still runs every frame as the game expects (so skipping cutscenes is safe), but it draws with a strength of zero, so the picture stays sharp."
+    author = "Xenia360"
+    is_enabled = false
+
+    # The DOF effect (slot 0xB4 of the render-effect manager, Begin fn_825DFAD0, End fn_825DFBD0) runs only while the strength RT_DOFValue (option 0x82E33CD0, float at +0x2C) is above 0.0 ([0x820011E0]). End binds a fresh render target and draws the frame into it, which is the hand-off GameRender relies on after a skipped video resolves the current target.
+    # An earlier version skipped Begin every frame; skipping a cutscene with Start then left the resolved target current and the game's check in CMotorApp::GameRender (Motor.cpp line 2150, "gActualRenderTarget && !gActualRenderTarget->IsResolved()", error 4D720866) stopped the game.
+    # Now Begin and End run unchanged and only the strength End sends to the shader (0x825E0058-0x825E0060, addi r10,r11,0x3cd0 / lfs f1,0x2c(r10)) is replaced by the game's own 0.0 constant: lis r10,-0x7e00 / lfs f1,0x11e0(r10). r10 is free there (the next call clobbers it).
+    [[patch.be32]]
+        address = 0x825e0058
+        value = 0x3d408200
+    [[patch.be32]]
+        address = 0x825e0060
+        value = 0xc02a11e0

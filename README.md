@@ -18,11 +18,12 @@ patches are made against the version Xenia actually runs.
 | Game | Title ID | Version | Patches |
 |------|----------|---------|---------|
 | Dead Space 2 | 454108DF | Title Update 1 | 60 FPS, Infinite Ammo, Disable Motion Blur, Skip Intro Logos, Invincibility, Infinite Stasis, Infinite Air, One-Hit Kills, Unlock FPS, Disable Depth of Field, Disable Bloom, Infinite Credits, Infinite Nodes, Unlimited Items |
+| Castlevania: Lords of Shadow | 4B4E0809 | Title update (TU_15KS209) | Skip Intro Logos, Infinite Life, One-Hit Kills, 60 FPS, Unlock FPS, Disable Motion Blur, Disable Depth of Field |
 | Alan Wake | 4D530805 | Base game (no title update) | Infinite Ammo, Player Invulnerable, Infinite Flares, Infinite Batteries, One-Hit Kills, 60 FPS, Unlock FPS, Skip Intro Logos, Disable Motion Blur (**not yet tested in game**) |
 
 The Alan Wake patches were checked against the game's code but have not been
 played with yet. If one misbehaves, please [open an issue](https://github.com/xenia-360/xenia360-patches/issues).
-Enable only one of 60 FPS and Unlock FPS.
+Enable only one of 60 FPS and Unlock FPS (Alan Wake and Castlevania).
 
 For 120 FPS in Dead Space 2, turn on the 60 FPS patch, turn **VSync off** and set **Frame limit =
 120** in Xenia360 (game page > Game settings).
